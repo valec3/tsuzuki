@@ -1,3 +1,5 @@
+@import '@angular/material/prebuilt-themes/magenta-violet.css';
+
 /* Global reset and design tokens */
 *,
 *::before,
@@ -6,14 +8,15 @@
 }
 
 :root {
-  --bg-black: #111319;
+  color-scheme: dark;
+  --bg-black: #0d1015;
   --bg-primary: #e9c176;
-  --bg-secondary: #161b22;
-  --text-primary: #e6edf3;
-  --text-secondary: #8b949e;
-  --accent: #58a6ff;
-  --accent-hover: #79c0ff;
-  --border: #30363d;
+  --bg-secondary: #1a1e23;
+  --text-primary: #e9e6df;
+  --text-secondary: #b8b1a5;
+  --accent: #e9c176;
+  --accent-hover: #f1d89f;
+  --border: #36383e;
   --success: #3fb950;
   --error: #f85149;
 }
@@ -26,6 +29,63 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+.tsuzuki-dialog .mat-mdc-dialog-surface {
+  --mat-dialog-container-color: #1b1d23;
+  --mat-sys-surface: #1b1d23;
+  border: 1px solid #8b754d;
+  border-radius: 12px;
+  background: #1b1d23 !important;
+  color: #f4f0e9 !important;
+  box-shadow: 0 24px 80px #000b;
+}
+
+.tsuzuki-dialog .mat-mdc-dialog-content,
+.tsuzuki-dialog .mat-mdc-dialog-actions {
+  background: #1b1d23 !important;
+  color: #f4f0e9 !important;
+}
+
+.tsuzuki-dialog .mat-mdc-dialog-content {
+  max-height: calc(90dvh - 145px);
+  scrollbar-width: thin;
+  scrollbar-color: #6b655b #1b1d23;
+}
+
+/* Dialog content styles */
+.tsuzuki-dialog .dialog-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .95rem 1.2rem; border-bottom: 1px solid #45433e; background: #1b1d23; }
+.tsuzuki-dialog .dialog-eyebrow { margin: 0 0 .25rem; color: #d8ba80; font: 700 .65rem 'JetBrains Mono', monospace; letter-spacing: .12em; }
+.tsuzuki-dialog .dialog-heading h2 { margin: 0; font: 700 1.35rem 'Playfair Display', Georgia, serif; }
+.tsuzuki-dialog .dialog-close { width: 2.3rem; height: 2.3rem; border: 1px solid #777065; border-radius: 6px; background: #292c32; color: #f4f0e9; font: inherit; cursor: pointer; }
+.tsuzuki-dialog .dialog-close:hover, .tsuzuki-dialog .dialog-cancel:hover { background: #343841; }
+.tsuzuki-dialog .dialog-content { display: grid; gap: .8rem; padding: 1rem 1.2rem; background: #1b1d23; color: #f4f0e9; }
+.tsuzuki-dialog .add-form { display: grid; gap: .6rem; padding-top: .75rem; border-top: 1px solid #45433e; }
+.tsuzuki-dialog .form-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(150px, 1fr); gap: .75rem; }
+.tsuzuki-dialog .selected-media { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .6rem; border: 1px solid #5a634b; border-radius: 5px; background: #222c25; color: #edf2df; font-size: .75rem; }
+.tsuzuki-dialog .selected-media button { padding: .3rem .5rem; border: 1px solid #bca679; border-radius: 4px; background: #303127; color: #f1d89f; cursor: pointer; white-space: nowrap; }
+.tsuzuki-dialog .add-form h3 { margin: 0; color: #f4f0e9; font: 700 1.08rem 'Playfair Display', Georgia, serif; }
+.tsuzuki-dialog .add-form label { display: grid; gap: .3rem; font-size: .8rem; color: #e8d8ba; }
+.tsuzuki-dialog .add-form input, .tsuzuki-dialog .add-form select { min-width: 0; min-height: 2.6rem; padding: .5rem .6rem; border: 1px solid #777065; border-radius: 5px; background: #101318; color: #f4f0e9; font: inherit; }
+.tsuzuki-dialog .cover-fields { display: flex; align-items: start; gap: .8rem; }
+.tsuzuki-dialog .cover-fields label { flex: 1; min-width: 0; }
+.tsuzuki-dialog .cover-preview { width: 66px; height: 99px; flex: none; object-fit: cover; border: 1px solid #777065; border-radius: 5px; }
+.tsuzuki-dialog .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; margin: 0; padding: .8rem 1.2rem; border-top: 1px solid #45433e; background: #1b1d23; }
+.tsuzuki-dialog .dialog-error { flex: 1 0 100%; margin: 0; color: #ffb3ae; font-size: .78rem; }
+.tsuzuki-dialog .dialog-cancel { min-height: 38px; padding: .5rem .85rem; border: 1px solid #777065; border-radius: 6px; background: #292c32; color: #f4f0e9; font: 700 .78rem 'JetBrains Mono', monospace; cursor: pointer; }
+.tsuzuki-dialog .dialog-heading button:disabled, .tsuzuki-dialog .add-form button:disabled { opacity: .65; cursor: wait; }
+.tsuzuki-dialog .add-form p { margin: 0; color: #c6c0b5; font-size: .75rem; }
+.tsuzuki-dialog .add-form p[role='alert'] { color: #ffb3ae; }
+.tsuzuki-dialog .backup-section { display: grid; gap: .6rem; }
+.tsuzuki-dialog .backup-section h3 { margin: 0; color: #f4f0e9; font: 700 1.05rem 'Playfair Display', Georgia, serif; }
+.tsuzuki-dialog .backup-section p { margin: 0; color: #c6c0b5; font-size: .8rem; line-height: 1.4; }
+.tsuzuki-dialog .warning-text { color: #f1bf85 !important; }
+.tsuzuki-dialog .dialog-divider { border: 0; border-top: 1px solid #45433e; margin: .5rem 0; }
+.tsuzuki-dialog .btn-warning { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: .45rem .85rem; border: 1px solid #94602f; border-radius: 6px; background: #3b2514; color: #f4cba0; font: 700 .78rem 'JetBrains Mono', monospace; cursor: pointer; }
+.tsuzuki-dialog .btn-warning:hover:not(:disabled) { background: #4d3119; }
+.tsuzuki-dialog .btn-warning:disabled { opacity: .5; cursor: not-allowed; }
+.tsuzuki-dialog .dialog-success { margin: 0; color: #a3e6a1; font-size: .8rem; }
+.tsuzuki-dialog .file-label { display: grid; gap: .3rem; font-size: .8rem; color: #e8d8ba; }
+.tsuzuki-dialog .selected-file { font-size: .78rem; color: #e5be76; margin: 0; }
 
 /* Focus visible for keyboard navigation */
 :focus-visible {

@@ -1,1 +1,12 @@
+@if (!isOnline()) {
+  <div class="offline-banner" role="status" aria-live="polite">
+    <span>📡 Modo sin conexión. Estás navegando con la copia local en caché.</span>
+  </div>
+}
+@if (canInstall()) {
+  <aside class="install-bar" aria-label="Instalación de la aplicación">
+    <span>¿Quieres instalar Tsuzuki en tu dispositivo?</span>
+    <button type="button" class="btn-install" (click)="promptInstall()">Instalar</button>
+  </aside>
+}
 <router-outlet />

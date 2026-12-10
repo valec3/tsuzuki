@@ -52,7 +52,7 @@ describe('Items CRUD', () => {
       const insert = db.prepare(
         'INSERT INTO media_items (id, title) VALUES (?, ?)'
       );
-      expect(() => insert.run('01HXYZ00000000000000000011', '')).toThrow(
+      expect(() => insert.run('01HXYZ00000000000000000011', null as any)).toThrow(
         /NOT NULL constraint failed/
       );
     });

@@ -1,15 +1,28 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { NgOptimizedImage } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { MediaItem } from '../../models/item.model';
+import { coverImageCandidates } from '../../models/cover-url';
 
 @Component({
   selector: 'app-item-card',
   templateUrl: './item-card.component.html',
   styleUrl: './item-card.component.css',
+  imports: [NgOptimizedImage, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ItemCardComponent {
   /** Entrada obligatoria: el ítem a renderizar */
   readonly item = input.required<MediaItem>();
+  private readonly failedCovers = signal<ReadonlySet<string>>(new Set());
+  protected readonly coverSrc = computed(() =>
+    coverImageCandidates(this.item()).find((url) => !this.failedCovers().has(url)) ?? null,
+  );
+
+  protected onCoverError(): void {
+    const url = this.coverSrc();
+    if (url) this.failedCovers.update((failed) => new Set([...failed, url]));
+  }
 
   /** Salida: emite el ID del ítem cuando se hace click en +1 */
   readonly increment = output<string>();

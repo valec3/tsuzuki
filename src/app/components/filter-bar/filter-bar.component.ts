@@ -1,13 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  output,
-  signal,
-} from '@angular/core';
-import { ItemStatus, MediaItem, ItemStats } from '../../models/item.model';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ItemOrder, ItemSort, ItemStatus, MediaItem, ItemStats, MediaType } from '../../models/item.model';
 
 export type ViewMode = 'grid' | 'list';
 
@@ -25,12 +17,17 @@ export class FilterBarComponent {
   readonly items = input<MediaItem[]>([]);
   readonly stats = input<ItemStats | null>(null);
   readonly activeStatus = input<ItemStatus | 'todos'>('todos');
+  readonly activeType = input<MediaType | 'todos'>('todos');
   readonly searchQuery = input<string>('');
   readonly viewMode = input<ViewMode>('grid');
+  readonly sort = input<ItemSort>('updated_at');
+  readonly order = input<ItemOrder>('desc');
 
   readonly statusChange = output<ItemStatus | 'todos'>();
+  readonly typeChange = output<MediaType | 'todos'>();
   readonly viewModeChange = output<ViewMode>();
-  readonly sortChange = output<string>();
+  readonly sortChange = output<ItemSort>();
+  readonly orderChange = output<ItemOrder>();
   readonly searchQueryChange = output<string>();
 
   // Estado interno para fallback en caso de uso standalone
@@ -44,6 +41,22 @@ export class FilterBarComponent {
     { value: 'pendiente' as const, label: 'Pendientes' },
     { value: 'completado' as const, label: 'Completados' },
     { value: 'en_pausa' as const, label: 'Pausados' },
+    { value: 'abandonado' as const, label: 'Abandonados' },
+    { value: 'reconsumiendo' as const, label: 'Releyendo' },
+  ];
+
+  protected readonly sortOptions: { value: ItemSort; label: string }[] = [
+    { value: 'updated_at', label: 'Última actualización' },
+    { value: 'title', label: 'Título' },
+    { value: 'score', label: 'Puntuación' },
+    { value: 'created_at', label: 'Fecha de creación' },
+  ];
+  protected readonly typeOptions: { value: MediaType | 'todos'; label: string }[] = [
+    { value: 'todos', label: 'Todos los tipos' }, { value: 'anime', label: 'Anime' },
+    { value: 'manga', label: 'Manga' }, { value: 'manhwa', label: 'Manhwa' },
+    { value: 'manhua', label: 'Manhua' }, { value: 'novela_ligera', label: 'Novela ligera' },
+    { value: 'novela_web', label: 'Novela web' }, { value: 'donghua', label: 'Donghua' },
+    { value: 'otro', label: 'Otro' },
   ];
 
   // Cálculo reactivo por estado para los badges numéricos
@@ -51,7 +64,7 @@ export class FilterBarComponent {
   // Si el backend envía stats agregadas, las prioriza. De lo contrario, calcula sobre items().
   protected readonly statusCounts = computed(() => {
     const s = this.stats();
-    if (s && s.total > 0) {
+    if (s) {
       return {
         todos: s.total,
         en_curso: s.by_status['en_curso'] ?? 0,
@@ -96,16 +109,16 @@ export class FilterBarComponent {
       return s.by_status['en_curso'] ?? 0;
     }
     const count = this.items().filter((i) => i.status === 'en_curso').length;
-    return count > 0 ? count : 14;
+      return count;
   });
 
   protected readonly totalChaptersRead = computed(() => {
     const s = this.stats();
-    if (s && s.total_chapters > 0) {
+    if (s) {
       return s.total_chapters.toLocaleString('en-US');
     }
     const sum = this.items().reduce((acc, i) => acc + (i.current_chapter || 0), 0);
-    return sum > 0 ? sum.toLocaleString('en-US') : '1,248';
+    return sum.toLocaleString('es-PE');
   });
 
   setStatus(status: ItemStatus | 'todos'): void {
@@ -122,6 +135,15 @@ export class FilterBarComponent {
     const target = event.target as HTMLInputElement;
     this.searchQueryChange.emit(target.value);
   }
+
+  onSortChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as ItemSort;
+    this.sortChange.emit(value);
+  }
+
+  onTypeChange(event: Event): void { this.typeChange.emit((event.target as HTMLSelectElement).value as MediaType | 'todos'); }
+
+  toggleOrder(): void { this.orderChange.emit(this.order() === 'asc' ? 'desc' : 'asc'); }
 
   onKeydown(event: KeyboardEvent): void {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {

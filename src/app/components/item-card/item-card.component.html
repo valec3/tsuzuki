@@ -1,22 +1,28 @@
-<article class="card" tabindex="0">
+<article class="card">
   <!-- Portada completa de fondo -->
   <div class="cover-wrapper">
-    @if (item().cover_url) {
+    @if (coverSrc()) {
       <img
         class="cover-img"
-        [src]="item().cover_url"
-        [alt]="'Portada de ' + item().title"
+        [ngSrc]="coverSrc()!"
+        width="400"
+        height="600"
+        sizes="(max-width: 640px) 45vw, 15vw"
+        alt=""
         loading="lazy"
+        (error)="onCoverError()"
       />
     } @else {
       <div class="cover-placeholder" aria-hidden="true">
         <span>{{ item().title.charAt(0).toUpperCase() }}</span>
       </div>
     }
+    <a class="cover-link" [routerLink]="['/items', item().id]" [attr.aria-label]="'Ver detalles de ' + item().title"></a>
 
     <!-- Micro-etiqueta de tipo sutil en la esquina superior izquierda -->
     <div class="top-badges">
       <span class="badge badge-type">{{ item().type }}</span>
+      <span class="badge badge-status">{{ item().status.replace('_', ' ') }}</span>
     </div>
   </div>
 
@@ -31,7 +37,8 @@
           <div
             class="progress-track"
             role="progressbar"
-            [attr.aria-valuenow]="item().current_chapter"
+            [attr.aria-label]="'Progreso de ' + item().title"
+            [attr.aria-valuenow]="item().total_chapters ? item().current_chapter : null"
             [attr.aria-valuemin]="0"
             [attr.aria-valuemax]="item().total_chapters || 100"
           >
@@ -41,7 +48,7 @@
 
         @if (formattedDate()) {
           <div class="date-block">
-            <span class="meta-label">Creación</span>
+            <span class="meta-label">Registro</span>
             <span class="meta-val">{{ formattedDate() }}</span>
           </div>
         }

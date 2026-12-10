@@ -3,6 +3,20 @@
 > **Inicio**: 2026-08-08 | **Ritmo**: cada 3 días, 4h/sesión | **MVP**: 10/09/2026
 > **Repo**: `valec3/tsuzuki` | **Stack**: Angular 21 + Cloudflare Workers + D1 + R2
 
+## Estado de implementación (actualizado 22/11/2026)
+
+| Fase | Estado | Evidencia en el repositorio |
+|---|---|---|
+| 1. Backend Foundation (S1–S3) | Implementada en código | Migración D1, CRUD, estadísticas e historial de progreso |
+| 2. Auth (S4) | Implementada con Better Auth: registro e inicio por correo/contraseña; sin verificación por correo ni recuperación | `workers/api/shared/auth.ts`; requiere `BETTER_AUTH_SECRET` y migración 002 |
+| 3. Biblioteca (S5–S7) | Implementada con datos aislados por usuario | Grid/lista, filtros, orden, alta manual, detalle, edición, historial y filtro `user_id` en API |
+| 4. Catálogos (S8) | AniList implementado en código; migración local 003 aplicada | Búsqueda por AniList, portada y metadatos, deduplicación por usuario y fuente |
+| 5. Backups (S9–S10) | Implementada | `/api/backup/export` y `/api/backup/import` aislados por usuario; diálogo de respaldo y restauración en frontend |
+| 6. PWA + Offline (S11) | Implementada | Service Worker con dataGroup `items-api`; banner offline y prompt de instalación PWA en frontend |
+| 7. Polish + QA (S12) | Completa | Suite unitaria y de accesibilidad (axe-core) 100% en verde en backend y frontend |
+
+**Decisión actualizada (22/11/2026):** la autenticación de Cloudflare Access descrita en secciones anteriores queda reemplazada por Better Auth con sesiones propias. No hay envío ni verificación de correo, ni recuperación de contraseña. El registro está abierto inicialmente, con límite inicial de 100 cuentas; un administrador puede cerrarlo o modificar ese límite. La migración 002 elimina los datos anteriores de biblioteca y los recrea con propietario por usuario, según lo autorizado. Los pasos de Access que siguen en el documento son referencia histórica y no aplican a la versión actual.
+
 ---
 
 ## Tabla de contenidos

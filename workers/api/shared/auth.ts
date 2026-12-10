@@ -1,54 +1,55 @@
+import { APIError, betterAuth } from 'better-auth';
 import type { Context, Next } from 'hono';
-import { AppError } from './errors';
+import type { Env } from './types';
 
-/**
- * Middleware para validar la autenticación de Cloudflare Access.
- *
- * En producción/Cloudflare, Cloudflare Access inyecta la cabecera `CF-Authorization`
- * o la cookie `CF_Authorization`.
- *
- * En entorno de desarrollo o testing, se permite bypass si no hay token o si se pasa 'test-token'.
- */
-export async function authMiddleware(c: Context, next: Next) {
-  // Permitir endpoint de health público siempre
-  if (c.req.path === '/api/health') {
-    return next();
-  }
-
-  const cfAuthHeader = c.req.header('CF-Authorization');
-  const cfAuthCookie = c.req.header('Cookie')?.includes('CF_Authorization');
-
-  const host = c.req.header('Host') ?? '';
-  const isLocalHost = host.includes('localhost') || host.includes('127.0.0.1');
-
-  // Permitir bypass en entorno de test/local cuando no hay cabecera explícita
-  // o cuando la cabecera es 'test-token', o cuando la petición proviene de localhost
-  const isTestOrDev =
-    process.env['NODE_ENV'] === 'test' ||
-    cfAuthHeader === 'test-token' ||
-    isLocalHost;
-
-  if (!cfAuthHeader && !cfAuthCookie && !isTestOrDev) {
-    throw new AppError('UNAUTHORIZED', 'Acceso no autorizado: Sesión de Cloudflare Access requerida', 401);
-  }
-
-  // Validación defensiva del Audience Tag si el secreto existe en la plataforma
-  const expectedAud = c.env?.CF_ACCESS_AUDIENCE_ID;
-  if (cfAuthHeader && expectedAud && !isTestOrDev) {
-    try {
-      const payloadBase64 = cfAuthHeader.split('.')[1];
-      if (payloadBase64) {
-        const payload = JSON.parse(atob(payloadBase64));
-        if (payload.aud !== expectedAud && (!Array.isArray(payload.aud) || !payload.aud.includes(expectedAud))) {
-          throw new AppError('UNAUTHORIZED', 'Audience tag de Cloudflare Access inválido', 401);
-        }
-      }
-    } catch (e) {
-      if (e instanceof AppError) throw e;
-      throw new AppError('UNAUTHORIZED', 'Token JWT de Cloudflare Access malformado', 401);
-    }
-  }
-
-  await next();
+export function createAuth(env: Env['Bindings'], origin: string) {
+  const auth = betterAuth({
+    database: env.tsuzuki_db,
+    baseURL: env.BETTER_AUTH_URL || origin,
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [env.BETTER_AUTH_URL, 'http://localhost:4200', 'http://127.0.0.1:4200'].filter(
+      (value): value is string => Boolean(value),
+    ),
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: false,
+    },
+    user: {
+      additionalFields: {
+        role: { type: 'string', required: true, defaultValue: 'user', input: false },
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            const settings = await env.tsuzuki_db
+              .prepare('SELECT registrations_open, max_users FROM app_settings WHERE id = 1')
+              .first<{ registrations_open: number; max_users: number }>();
+            const count = await env.tsuzuki_db
+              .prepare('SELECT COUNT(*) AS total FROM user')
+              .first<{ total: number }>();
+            if (!settings || settings.registrations_open !== 1 || (count?.total ?? 0) >= settings.max_users) {
+              throw new APIError('FORBIDDEN', { message: 'El registro está cerrado o se alcanzó el límite de usuarios.' });
+            }
+            return { data: { ...user, role: 'user' } };
+          },
+        },
+      },
+    },
+  });
+  return auth;
 }
 
+export type AuthSession = {
+  user: { id: string; email: string; name: string; role: string };
+  session: { id: string };
+};
+
+export async function sessionMiddleware(context: Context<Env>, next: Next): Promise<Response | void> {
+  const auth = createAuth(context.env, new URL(context.req.url).origin);
+  const session = await auth.api.getSession({ headers: context.req.raw.headers });
+  if (!session) return context.json({ error: 'Inicia sesión para continuar.', code: 'UNAUTHORIZED' }, 401);
+  context.set('auth', session as AuthSession);
+  await next();
+}

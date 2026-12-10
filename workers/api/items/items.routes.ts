@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
 import type { Env } from '../shared/types';
 import { AppError } from '../shared/errors';
 import { ulid } from '../shared/ulid';
 import { CreateItemSchema, UpdateItemSchema } from './items.schemas';
+import { coverKey } from '../covers/covers.routes';
 
 const items = new Hono<Env>();
 
@@ -21,8 +21,8 @@ items.get('/', async (c) => {
   const sort = c.req.query('sort') ?? 'updated_at';
   const order = c.req.query('order') ?? 'desc';
 
-  let sql = 'SELECT * FROM media_items WHERE 1=1';
-  const params: unknown[] = [];
+  let sql = 'SELECT * FROM media_items WHERE user_id = ?';
+  const params: unknown[] = [c.get('auth').user.id];
 
   if (status) {
     sql += ' AND status = ?';
@@ -55,12 +55,14 @@ items.get('/stats', async (c) => {
 
   // 1. Conteo agrupado por estado
   const statusQuery = await db
-    .prepare('SELECT status, COUNT(*) as count FROM media_items GROUP BY status')
+    .prepare('SELECT status, COUNT(*) as count FROM media_items WHERE user_id = ? GROUP BY status')
+    .bind(c.get('auth').user.id)
     .all<{ status: string; count: number }>();
 
   // 2. Suma total de capítulos leídos
   const sumQuery = await db
-    .prepare('SELECT COALESCE(SUM(current_chapter), 0) as total_chapters FROM media_items')
+    .prepare('SELECT COALESCE(SUM(current_chapter), 0) as total_chapters FROM media_items WHERE user_id = ?')
+    .bind(c.get('auth').user.id)
     .first<{ total_chapters: number }>();
 
   const byStatus: Record<string, number> = {};
@@ -82,7 +84,8 @@ items.get('/:id', async (c) => {
   const db = c.var.db;
   const id = c.req.param('id');
 
-  const item = await db.prepare('SELECT * FROM media_items WHERE id = ?').bind(id).first();
+  const userId = c.get('auth').user.id;
+  const item = await db.prepare('SELECT * FROM media_items WHERE id = ? AND user_id = ?').bind(id, userId).first();
   if (!item) {
     throw new AppError('NOT_FOUND', 'Item not found', 404);
   }
@@ -109,37 +112,54 @@ items.post('/', async (c) => {
   const now = new Date().toISOString();
   const data = parsed.data;
 
-  await db
-    .prepare(
-      `INSERT INTO media_items (
-        id, title, type, status, cover_url, synopsis,
-        current_chapter, total_chapters, score, notes, source_url,
-        external_id, external_source, started_at, finished_at,
-        created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind(
-      id,
-      data.title,
-      data.type,
-      data.status,
-      data.cover_url ?? null,
-      data.synopsis ?? null,
-      data.current_chapter,
-      data.total_chapters ?? null,
-      data.score ?? null,
-      data.notes ?? null,
-      data.source_url ?? null,
-      data.external_id ?? null,
-      data.external_source,
-      data.started_at ?? null,
-      data.finished_at ?? null,
-      now,
-      now,
-    )
-    .run();
+  if (data.external_source !== 'manual') {
+    const validId = /^\d+$/.test(data.external_id ?? '');
+    if (!validId) throw new AppError('VALIDATION_ERROR', 'El identificador de la fuente no es válido.', 400);
+    const duplicate = await db.prepare(
+      'SELECT id FROM media_items WHERE user_id = ? AND external_source = ? AND external_id = ?',
+    ).bind(c.get('auth').user.id, data.external_source, data.external_id).first();
+    if (duplicate) throw new AppError('DUPLICATE_ITEM', 'Este título ya está en tu biblioteca.', 409);
+  }
 
-  const item = await db.prepare('SELECT * FROM media_items WHERE id = ?').bind(id).first();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO media_items (
+          id, user_id, title, type, status, cover_url, synopsis,
+          current_chapter, total_chapters, score, notes, source_url,
+          external_id, external_source, started_at, finished_at,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        id,
+        c.get('auth').user.id,
+        data.title,
+        data.type,
+        data.status,
+        data.cover_url ?? null,
+        data.synopsis ?? null,
+        data.current_chapter,
+        data.total_chapters ?? null,
+        data.score ?? null,
+        data.notes ?? null,
+        data.source_url ?? null,
+        data.external_id ?? null,
+        data.external_source,
+        data.started_at ?? null,
+        data.finished_at ?? null,
+        now,
+        now,
+      )
+      .run();
+  } catch (error) {
+    if (data.external_source !== 'manual' && error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
+      throw new AppError('DUPLICATE_ITEM', 'Este título ya está en tu biblioteca.', 409);
+    }
+    throw error;
+  }
+
+  const item = await db.prepare('SELECT * FROM media_items WHERE id = ? AND user_id = ?').bind(id, c.get('auth').user.id).first();
   return c.json(item, 201);
 });
 
@@ -154,12 +174,16 @@ items.patch('/:id', async (c) => {
     throw new AppError('VALIDATION_ERROR', JSON.stringify(parsed.error.flatten()), 400);
   }
 
-  const existing = await db.prepare('SELECT id FROM media_items WHERE id = ?').bind(id).first();
+  const userId = c.get('auth').user.id;
+  const existing = await db.prepare('SELECT id, current_chapter, cover_url FROM media_items WHERE id = ? AND user_id = ?').bind(id, userId).first<{ id: string; current_chapter: number; cover_url: string | null }>();
   if (!existing) {
     throw new AppError('NOT_FOUND', 'Item not found', 404);
   }
 
   const updates = parsed.data;
+  if (updates.cover_url?.startsWith('/api/') && updates.cover_url !== existing.cover_url) {
+    throw new AppError('VALIDATION_ERROR', 'La URL de portada interna no se puede modificar manualmente.', 400);
+  }
   const sets: string[] = ["updated_at = datetime('now')"];
   const vals: unknown[] = [];
 
@@ -167,14 +191,26 @@ items.patch('/:id', async (c) => {
     sets.push(`${key} = ?`);
     vals.push(val ?? null);
   }
-  vals.push(id);
+  vals.push(id, userId);
 
-  await db
-    .prepare(`UPDATE media_items SET ${sets.join(', ')} WHERE id = ?`)
-    .bind(...vals)
-    .run();
+  const updateStatement = db.prepare(`UPDATE media_items SET ${sets.join(', ')} WHERE id = ? AND user_id = ?`).bind(...vals);
+  const statements = [updateStatement];
+  if (updates.current_chapter !== undefined && updates.current_chapter !== existing.current_chapter) {
+    statements.push(db.prepare(
+      `INSERT INTO progress_history (id, item_id, from_chapter, to_chapter, changed_at)
+       VALUES (?, ?, ?, ?, datetime('now'))`,
+    ).bind(ulid(), id, existing.current_chapter, updates.current_chapter));
+  }
+  await db.batch(statements);
+  if (updates.cover_url !== undefined && updates.cover_url !== existing.cover_url) {
+    try {
+      await c.env.tsuzuki_covers.delete(coverKey(userId, id));
+    } catch (error) {
+      console.warn('No se pudo borrar la portada anterior de R2:', error);
+    }
+  }
 
-  const item = await db.prepare('SELECT * FROM media_items WHERE id = ?').bind(id).first();
+  const item = await db.prepare('SELECT * FROM media_items WHERE id = ? AND user_id = ?').bind(id, userId).first();
   return c.json(item);
 });
 
@@ -183,10 +219,17 @@ items.delete('/:id', async (c) => {
   const db = c.var.db;
   const id = c.req.param('id');
 
-  const result = await db.prepare('DELETE FROM media_items WHERE id = ?').bind(id).run();
+  const userId = c.get('auth').user.id;
+  const result = await db.prepare('DELETE FROM media_items WHERE id = ? AND user_id = ?').bind(id, userId).run();
 
   if (result.meta.changes === 0) {
     throw new AppError('NOT_FOUND', 'Item not found', 404);
+  }
+
+  try {
+    await c.env.tsuzuki_covers.delete(coverKey(userId, id));
+  } catch (error) {
+    console.warn('No se pudo borrar la portada del medio eliminado de R2:', error);
   }
 
   return c.json({ deleted: true });

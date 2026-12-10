@@ -66,6 +66,24 @@ export interface ItemStats {
   total_chapters: number;
 }
 
+export type ItemSort = NonNullable<ItemFilters['sort']>;
+export type ItemOrder = NonNullable<ItemFilters['order']>;
+
+export type CreateMediaItem = Pick<MediaItem, 'title'> &
+  Partial<Omit<MediaItem, 'id' | 'created_at' | 'updated_at'>>;
+
+export type UpdateMediaItem = Partial<Omit<MediaItem, 'id' | 'created_at' | 'updated_at'>>;
+
+export interface ProgressEntry {
+  id: string;
+  item_id: string;
+  from_chapter: number;
+  to_chapter: number;
+  changed_at: string;
+}
+
+export type MediaItemDetail = MediaItem & { history: ProgressEntry[] };
+
 
 
 export const ITEM_STATUS_OPTIONS: { value: ItemStatus | 'todos'; label: string }[] = [
@@ -75,4 +93,5 @@ export const ITEM_STATUS_OPTIONS: { value: ItemStatus | 'todos'; label: string }
   { value: 'completado', label: 'Completados' },
   { value: 'en_pausa', label: 'En pausa' },
   { value: 'abandonado', label: 'Abandonados' },
+  { value: 'reconsumiendo', label: 'Releyendo' },
 ];

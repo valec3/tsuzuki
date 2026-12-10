@@ -40,13 +40,14 @@ testem.log
 __screenshots__/
 
 # Wrangler local state & secrets
-.wrangler/state/
+.wrangler/
 .dev.vars
 .env
 .env*.local
 
 # Workers
 workers/node_modules/
+workers/out/
 
 # SDD
 .atl/

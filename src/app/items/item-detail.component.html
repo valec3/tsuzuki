@@ -1,0 +1,51 @@
+<main class="detail-page">
+  <a routerLink="/" class="back-link">← Volver a la biblioteca</a>
+  @if (loading()) { <p aria-live="polite">Cargando medio…</p> }
+  @else if (error() && !item()) { <section role="alert"><p>{{ error() }}</p><button type="button" (click)="load()">Reintentar</button></section> }
+  @else if (item(); as media) {
+    <header><p class="eyebrow">{{ media.type }} · {{ media.status }}</p><h1>{{ media.title }}</h1></header>
+    @if (error()) { <p role="alert">{{ error() }}</p> }
+    <form class="editor" (submit)="save($event)">
+      <label>Título<input name="title" required maxlength="500" [value]="media.title" /></label>
+      <div class="field-row">
+        <label>Tipo<select name="type" [value]="media.type">@for (type of types; track type) { <option [value]="type">{{ type }}</option> }</select></label>
+        <label>Estado<select name="status" [value]="media.status">@for (status of statuses; track status.value) { <option [value]="status.value">{{ status.label }}</option> }</select></label>
+      </div>
+      <div class="field-row">
+        <label>Capítulo / episodio actual<input name="current_chapter" type="number" min="0" step="1" required [value]="media.current_chapter" /></label>
+        <label>Total (opcional)<input name="total_chapters" type="number" min="1" step="1" [value]="media.total_chapters ?? ''" /></label>
+        <label>Puntuación (1–10)<input name="score" type="number" min="1" max="10" step="1" [value]="media.score ?? ''" /></label>
+      </div>
+      <div class="cover-editor">
+        @if (coverSrc()) {
+          <img [ngSrc]="coverSrc()!" width="120" height="180" [alt]="'Portada de ' + media.title" (error)="onCoverError()" />
+        }
+        <label>Subir portada propia
+          <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onCoverSelected($event)" [disabled]="uploadingCover()" aria-describedby="cover-help" />
+        </label>
+        <p id="cover-help">JPG, PNG o WebP. Máximo 5 MB. Se guarda al seleccionarla.</p>
+        @if (uploadingCover()) { <p role="status">Subiendo portada…</p> }
+      </div>
+      <label>URL de portada (opcional)<input name="cover_url" type="url" [value]="media.cover_url?.startsWith('/api/') ? '' : (media.cover_url ?? '')" /></label>
+      <label>Sinopsis<textarea name="synopsis" rows="4">{{ media.synopsis ?? '' }}</textarea></label>
+      <label>Notas<textarea name="notes" rows="3">{{ media.notes ?? '' }}</textarea></label>
+      <div class="field-row">
+        <label>URL de referencia<input name="source_url" type="url" [value]="media.source_url ?? ''" /></label>
+        <label>ID externo<input name="external_id" [value]="media.external_id ?? ''" /></label>
+        <label>Fuente<select name="external_source" [value]="media.external_source"><option value="manual">Manual</option><option value="anilist">AniList</option></select></label>
+      </div>
+      <div class="field-row">
+        <label>Fecha de inicio<input name="started_at" type="date" [value]="media.started_at ?? ''" /></label>
+        <label>Fecha de finalización<input name="finished_at" type="date" [value]="media.finished_at ?? ''" /></label>
+      </div>
+      <div class="actions"><button class="primary" type="submit" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar cambios' }}</button><button class="danger" type="button" (click)="delete()">Eliminar medio</button></div>
+    </form>
+
+    <section class="history" aria-labelledby="history-title">
+      <h2 id="history-title">Historial de progreso</h2>
+      @if (media.history.length) {
+        <ol>@for (entry of media.history; track entry.id) { <li>Capítulo {{ entry.from_chapter }} → {{ entry.to_chapter }} <time [attr.datetime]="entry.changed_at">{{ entry.changed_at | date:'medium' }}</time></li> }</ol>
+      } @else { <p>Aún no hay cambios de progreso registrados.</p> }
+    </section>
+  }
+</main>

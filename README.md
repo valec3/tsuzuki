@@ -146,3 +146,26 @@ Contributions, issues, and feature requests are welcome!
 ## 📄 License
 
 This project is licensed under the [MIT License](LICENSE).
+
+## Autenticación y datos por usuario
+
+La aplicación usa Better Auth con correo y contraseña. No se envían correos: las cuentas no se verifican y la recuperación de contraseña no está disponible. Cada usuario debe conservar la contraseña que registró.
+
+1. Crea `.dev.vars` a partir de `.env.example` y establece `BETTER_AUTH_SECRET` con una clave aleatoria de al menos 32 caracteres.
+2. Aplica las migraciones a D1 local: `pnpm exec wrangler d1 migrations apply tsuzuki-db --local`.
+3. Inicia el Worker y la app con `pnpm worker` y `pnpm start`.
+4. Registra tu cuenta desde `/login`. Asígnate rol de administrador mediante D1 confiable: `UPDATE user SET role = 'admin' WHERE email = 'tu-correo';`.
+
+En producción configura `BETTER_AUTH_SECRET` como secreto de Worker y `BETTER_AUTH_URL` como variable con el origen HTTPS público exacto. Ejecuta `pnpm exec wrangler d1 migrations apply tsuzuki-db --remote` al desplegar la versión con la nueva migración: elimina los datos antiguos de la biblioteca, como se acordó, y los recrea con propietario por usuario.
+
+El primer administrador se asigna manualmente en D1. El panel de administración permite cerrar/abrir registros y cambiar el límite total de cuentas (inicialmente 100). La API valida estos límites en cada intento de registro.
+
+## Búsqueda en AniList
+
+En **Añadir tomo**, busca en AniList y selecciona un resultado. El formulario recibe el título, tipo, portada, sinopsis y enlace a la fuente; AniList también aporta el número de capítulos o episodios cuando está disponible. También puedes añadir un medio manualmente. Las búsquedas pasan por el Worker en `GET /api/external/search?q=...` (AniList) y requieren una sesión activa.
+
+La migración `003_anilist_unique.sql` impide que un mismo usuario importe dos veces el mismo ID de AniList. En un entorno ya inicializado, aplica las migraciones pendientes con `pnpm exec wrangler d1 migrations apply tsuzuki-db --local`; para el despliegue usa `--remote`.
+
+## Portadas en R2
+
+El bucket `tsuzuki-covers` está enlazado al Worker como `tsuzuki_covers`, separado de `tsuzuki-backups`. En desarrollo Wrangler lo simula localmente; en la cuenta de Cloudflare el bucket ya está creado. **Añadir tomo** abre un diálogo de Angular Material donde puedes pegar una URL de portada o elegir un archivo (JPG, PNG o WebP, hasta 5 MB); el archivo tiene prioridad cuando se indican ambos. También puedes cambiar la portada desde el detalle de cualquier medio. El Worker comprueba la sesión y el propietario antes de guardar o servir la imagen mediante `/api/items/:id/cover`. Las portadas de AniList guardadas como URL se descargan al primer acceso y se almacenan en R2 para evitar depender de la carga directa desde el navegador. No hace falta una migración D1 adicional.

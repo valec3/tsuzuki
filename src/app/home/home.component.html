@@ -1,58 +1,165 @@
-<div class="container">
-  <header class="header">
-    <div class="header-content">
-      <h1 class="logo">Tsuzuki <span>(続き)</span></h1>
-      <p class="subtitle">Mi tracker de lectura y anime</p>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand" aria-label="Tsuzuki, biblioteca personal">
+      <span class="brand-mark" aria-hidden="true">続</span>
+      <span><strong>TSUZUKI</strong><small>ARCHIVO PERSONAL</small></span>
+    </div>
+    <nav class="top-nav" aria-label="Navegación principal"><span class="nav-current" aria-current="page">✦ Biblioteca</span></nav>
+    <div class="top-actions">
+      <button class="backup-trigger" type="button" aria-haspopup="dialog" (click)="openBackupDialog(backupDialog)">⤓ Respaldo</button>
+      <button class="add-trigger" type="button" aria-haspopup="dialog" (click)="openAddDialog(addDialog)">＋ Añadir tomo</button>
+      <ng-template #backupDialog>
+        <div class="dialog-heading">
+          <div><p class="dialog-eyebrow">COPIA DE SEGURIDAD</p><h2 id="backup-dialog-title">Respaldo y restauración</h2></div>
+          <button class="dialog-close" type="button" aria-label="Cerrar ventana" [disabled]="backupBusy()" (click)="closeBackupDialog()">✕</button>
+        </div>
+        <mat-dialog-content class="dialog-content">
+          <section class="backup-section" aria-labelledby="export-title">
+            <h3 id="export-title">Exportar colección</h3>
+            <p>Descarga un archivo JSON con todos tus títulos, estados y tu historial de progreso.</p>
+            <button type="button" class="btn-primary" (click)="onExportBackup()">Descargar copia JSON</button>
+          </section>
+          <hr class="dialog-divider" />
+          <section class="backup-section" aria-labelledby="import-title">
+            <h3 id="import-title">Restaurar colección</h3>
+            <p class="warning-text">⚠️ La importación reemplazará los medios actuales de tu biblioteca con los contenidos en el archivo.</p>
+            <label class="file-label">
+              <span>Seleccionar archivo JSON:</span>
+              <input type="file" accept=".json,application/json" (change)="onBackupFileChange($event)" [disabled]="backupBusy()" />
+            </label>
+            @if (importFileSelected()) {
+              <p class="selected-file">Archivo: <strong>{{ importFileSelected() }}</strong></p>
+            }
+            <button type="button" class="btn-warning" [disabled]="backupBusy() || !importFileSelected()" (click)="onRestoreBackup()">
+              {{ backupBusy() ? 'Restaurando…' : 'Restaurar biblioteca' }}
+            </button>
+          </section>
+          @if (backupError()) {
+            <p role="alert" class="dialog-error">{{ backupError() }}</p>
+          }
+          @if (backupSuccess()) {
+            <p role="status" class="dialog-success">{{ backupSuccess() }}</p>
+          }
+        </mat-dialog-content>
+        <mat-dialog-actions class="dialog-actions">
+          <button class="dialog-cancel" type="button" [disabled]="backupBusy()" (click)="closeBackupDialog()">Cerrar</button>
+        </mat-dialog-actions>
+      </ng-template>
+      <ng-template #addDialog>
+        <div class="dialog-heading">
+          <div><p class="dialog-eyebrow">TU BIBLIOTECA</p><h2 id="add-item-title">Añadir un medio</h2></div>
+          <button class="dialog-close" type="button" aria-label="Cerrar ventana" [disabled]="creating()" (click)="closeAddDialog()">✕</button>
+        </div>
+        <mat-dialog-content class="dialog-content" style="background-color: #1b1d23; color: #f4f0e9">
+          <app-catalog-search (selected)="onCatalogSelected($event, titleInput)" />
+          @if (selectedCatalog(); as selected) {
+            <div class="selected-media" role="status">
+              <span>Seleccionado de AniList: <strong>{{ selected.title }}</strong></span>
+              <button type="button" (click)="clearCatalogSelection()">Quitar selección</button>
+            </div>
+          }
+          <form id="add-item-form" class="add-form" (submit)="onCreateItem($event)">
+            <h3>Datos del medio</h3>
+            <div class="form-row">
+              <label>Título <input #titleInput name="title" required maxlength="500" autocomplete="off" [value]="draftTitle()" (input)="onTitleInput($event)" /></label>
+              <label>Tipo
+                <select name="type" [value]="selectedCatalog()?.type ?? 'otro'">
+                  <option value="manga">Manga</option><option value="manhwa">Manhwa</option>
+                  <option value="manhua">Manhua</option><option value="anime">Anime</option>
+                  <option value="donghua">Donghua</option><option value="novela_ligera">Novela ligera</option>
+                  <option value="novela_web">Novela web</option><option value="otro">Otro</option>
+                </select>
+              </label>
+            </div>
+            <div class="cover-fields">
+              <label>URL de portada
+                <input name="cover_url" type="url" inputmode="url" placeholder="https://ejemplo.com/portada.jpg"
+                  [value]="draftCoverUrl()" (input)="onCoverUrlInput($event)" aria-describedby="cover-input-help" />
+              </label>
+              @if (coverPreviewUrl(); as preview) {
+                <img class="cover-preview" [src]="preview" width="90" height="135" alt="Vista previa de la portada"
+                  (error)="failedPreviewUrl.set(preview)" />
+              }
+            </div>
+            <p id="cover-input-help">Pega una URL o sube tu imagen. El archivo tiene prioridad.</p>
+            <label>Archivo de portada <span class="optional">(opcional)</span>
+              <input name="cover_file" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="new-cover-help" />
+            </label>
+            <p id="new-cover-help">JPG, PNG o WebP · máximo 5 MB</p>
+          </form>
+        </mat-dialog-content>
+        <mat-dialog-actions class="dialog-actions">
+          @if (createError()) { <p role="alert" class="dialog-error">{{ createError() }}</p> }
+          <button class="dialog-cancel" type="button" [disabled]="creating()" (click)="closeAddDialog()">Cancelar</button>
+          <button class="btn-primary" type="submit" form="add-item-form" [disabled]="creating()">{{ creating() ? 'Guardando…' : 'Guardar en pendientes' }}</button>
+        </mat-dialog-actions>
+      </ng-template>
+      <div class="account">
+        <span class="avatar" aria-hidden="true">{{ (currentUser()?.name || 'L').charAt(0).toUpperCase() }}</span>
+        <span class="account-name">{{ currentUser()?.name }}</span>
+        <button type="button" class="sign-out" (click)="signOut()">Salir</button>
+      </div>
     </div>
   </header>
 
   <main class="main-content">
+    @if (createNotice()) { <p class="create-notice" role="status">{{ createNotice() }}</p> }
+    <div class="page-heading"><div><p class="eyebrow">TU ARCHIVO DE HISTORIAS</p><h1>Mi biblioteca</h1></div><p>{{ stats().total }} medios en tu colección</p></div>
     <app-filter-bar
-      [items]="items()"
-      [stats]="stats()"
-      [activeStatus]="activeStatus()"
-      [searchQuery]="searchQuery()"
-      [viewMode]="viewMode()"
-      (statusChange)="onStatusChange($event)"
-      (viewModeChange)="onViewModeChange($event)"
-      (sortChange)="onSortChange($event)"
-      (searchQueryChange)="onSearchQueryChange($event)"
-    ></app-filter-bar>
+      [items]="items()" [stats]="stats()" [activeStatus]="activeStatus()"
+      [activeType]="activeType()" [searchQuery]="searchQuery()" [viewMode]="viewMode()"
+      [sort]="sort()" [order]="order()" (statusChange)="onStatusChange($event)"
+      (typeChange)="onTypeChange($event)" (viewModeChange)="onViewModeChange($event)"
+      (sortChange)="onSortChange($event)" (orderChange)="onOrderChange($event)"
+      (searchQueryChange)="onSearchChange($event)"
+    />
 
-    <!-- Estado de Carga -->
+    @if (settings(); as adminSettings) {
+      <details class="admin-panel">
+        <summary>Administrar registros</summary>
+        <div class="admin-body">
+          <p>Usuarios registrados: {{ adminSettings.registered_users }} / {{ adminSettings.max_users }}</p>
+          <label><input type="checkbox" [checked]="adminSettings.registrations_open === 1" (change)="toggleRegistrations($event)" /> Permitir nuevos registros</label>
+          <form (submit)="saveSettings($event)">
+            <label>Límite de usuarios <input type="number" name="max_users" min="1" max="100000" [value]="adminSettings.max_users" required /></label>
+            <button class="btn-primary" type="submit">Guardar límite</button>
+          </form>
+          @if (settingsMessage()) { <p role="status">{{ settingsMessage() }}</p> }
+        </div>
+      </details>
+    }
+
     @if (loading()) {
-      <div class="state-container" aria-live="polite">
-        <div class="spinner" aria-hidden="true"></div>
-        <p>Cargando tu biblioteca...</p>
-      </div>
-    }
-
-    <!-- Estado de Error -->
-    @else if (error()) {
-      <div class="state-container error" role="alert">
-        <p>{{ error() }}</p>
-        <button type="button" class="btn-retry" (click)="onRetry()">Reintentar</button>
-      </div>
-    }
-
-    <!-- Grilla de Ítems -->
-    @else if (items().length > 0) {
-      <section class="grid" aria-label="Lista de medios">
-        @for (manga of items(); track manga.id) {
-          <app-item-card [item]="manga" (increment)="onIncrement($event)" />
-        }
-      </section>
-    }
-
-    <!-- Estado Vacío (Empty state amigable) -->
-    @else {
-      <div class="state-container empty">
-        <div class="empty-icon" aria-hidden="true">📖</div>
-        <h2>Tu biblioteca está vacía</h2>
-        <p>Aún no tienes lecturas registradas en la base de datos.</p>
-        <button type="button" class="btn-primary" (click)="addSampleItem()">
-          Cargar un manga de prueba
-        </button>
+      <div class="state-container" aria-live="polite"><div class="spinner" aria-hidden="true"></div><p>Cargando tu biblioteca...</p></div>
+    } @else if (error()) {
+      <div class="state-container error" role="alert"><p>{{ error() }}</p><button type="button" class="btn-retry" (click)="onRetry()">Reintentar</button></div>
+    } @else if (items().length > 0) {
+      @if (viewMode() === 'grid') {
+        <section class="grid" aria-label="Biblioteca de medios">
+          @for (item of items(); track item.id) { <app-item-card [item]="item" (increment)="onIncrement($event)" /> }
+        </section>
+      } @else {
+        <ul class="list-view" aria-label="Biblioteca de medios">
+          @for (item of items(); track item.id) {
+            <li class="list-row">
+              <span class="list-thumbnail" aria-hidden="true">
+                @if (listCoverSrc(item); as cover) {
+                  <img [src]="cover" width="48" height="64" alt="" loading="lazy" (error)="onListCoverError(item, cover)" />
+                } @else { <span>{{ item.title.charAt(0).toUpperCase() }}</span> }
+              </span>
+              <a [routerLink]="['/items', item.id]" class="list-item-link">
+                <strong>{{ item.title }}</strong><span>{{ item.type }} · {{ item.status }}</span>
+                <span>{{ item.current_chapter }} / {{ item.total_chapters ?? '—' }} capítulos</span>
+              </a>
+              <button type="button" class="btn-action" [attr.aria-label]="'Avanzar un capítulo de ' + item.title" (click)="onIncrement(item.id)">+1 cap.</button>
+            </li>
+          }
+        </ul>
+      }
+    } @else {
+      <div class="state-container empty"><div class="empty-icon" aria-hidden="true">✧</div>
+        <h2>{{ searchQuery() || activeStatus() !== 'todos' || activeType() !== 'todos' ? 'No hay resultados' : 'Tu biblioteca está vacía' }}</h2>
+        <p>{{ searchQuery() || activeStatus() !== 'todos' || activeType() !== 'todos' ? 'Prueba con otro término, estado o tipo.' : 'Añade tu primer medio para empezar.' }}</p>
       </div>
     }
   </main>

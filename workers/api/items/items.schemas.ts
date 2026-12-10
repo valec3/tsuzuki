@@ -39,6 +39,11 @@ export const CreateItemSchema = z.object({
 
 export type CreateItemInput = z.infer<typeof CreateItemSchema>;
 
-export const UpdateItemSchema = CreateItemSchema.partial();
+export const UpdateItemSchema = CreateItemSchema.partial().extend({
+  cover_url: z.union([
+    z.string().url(),
+    z.string().regex(/^\/api\/items\/[A-Za-z0-9_-]+\/cover\?v=[0-9a-f-]{36}$/),
+  ]).nullable().optional(),
+});
 
 export type UpdateItemInput = z.infer<typeof UpdateItemSchema>;

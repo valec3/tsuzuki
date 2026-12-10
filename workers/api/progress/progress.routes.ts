@@ -24,8 +24,8 @@ progress.post('/:id/progress', async (c) => {
   }
 
   const item = await db
-    .prepare('SELECT * FROM media_items WHERE id = ?')
-    .bind(id)
+    .prepare('SELECT * FROM media_items WHERE id = ? AND user_id = ?')
+    .bind(id, c.get('auth').user.id)
     .first<MediaItemRecord>();
 
   if (!item) {
@@ -58,15 +58,15 @@ progress.post('/:id/progress', async (c) => {
   // Transactional batch: update item + insert history
   await db.batch([
     db.prepare(
-      `UPDATE media_items SET current_chapter = ?, updated_at = datetime('now') WHERE id = ?`
-    ).bind(newChapter, id),
+      `UPDATE media_items SET current_chapter = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?`
+    ).bind(newChapter, id, c.get('auth').user.id),
     db.prepare(
       `INSERT INTO progress_history (id, item_id, from_chapter, to_chapter, changed_at)
        VALUES (?, ?, ?, ?, datetime('now'))`
     ).bind(historyId, id, currentChapter, newChapter),
   ]);
 
-  const updated = await db.prepare('SELECT * FROM media_items WHERE id = ?').bind(id).first();
+  const updated = await db.prepare('SELECT * FROM media_items WHERE id = ? AND user_id = ?').bind(id, c.get('auth').user.id).first();
   return c.json(updated);
 });
 

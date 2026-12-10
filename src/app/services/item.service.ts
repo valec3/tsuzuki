@@ -1,8 +1,19 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Subject, of } from 'rxjs';
-import { debounceTime, distinctUntilChanged, switchMap, catchError } from 'rxjs/operators';
-import { MediaItem, ItemFilters, ItemStatus, ItemStats } from '../models/item.model';
+import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
+import {
+  CreateMediaItem,
+  ItemFilters,
+  ItemOrder,
+  ItemSort,
+  ItemStatus,
+  ItemStats,
+  MediaItem,
+  MediaItemDetail,
+  MediaType,
+  UpdateMediaItem,
+} from '../models/item.model';
 
 @Injectable({
   providedIn: 'root',
@@ -17,8 +28,10 @@ export class ItemService {
   private readonly _error = signal<string | null>(null);
   private readonly _activeStatus = signal<ItemStatus | 'todos'>('todos');
   private readonly _searchQuery = signal<string>('');
-  private readonly _viewMode = signal<'grid' | 'list'>('grid');
-  private readonly _sort = signal<string>('updated_at');
+  private readonly _activeType = signal<MediaType | 'todos'>('todos');
+  private readonly _viewMode = signal<'grid' | 'list'>(this.readViewMode());
+  private readonly _sort = signal<ItemSort>('updated_at');
+  private readonly _order = signal<ItemOrder>('desc');
   private readonly _stats = signal<ItemStats>({
     total: 0,
     by_status: {},
@@ -31,12 +44,15 @@ export class ItemService {
   readonly error = this._error.asReadonly();
   readonly activeStatus = this._activeStatus.asReadonly();
   readonly searchQuery = this._searchQuery.asReadonly();
+  readonly activeType = this._activeType.asReadonly();
   readonly viewMode = this._viewMode.asReadonly();
   readonly sort = this._sort.asReadonly();
+  readonly order = this._order.asReadonly();
   readonly stats = this._stats.asReadonly();
 
   // --- Tubería reactiva para búsqueda con Debounce + SwitchMap ---
   private readonly searchSubject$ = new Subject<string>();
+  private readonly listRequests$ = new Subject<ItemFilters | undefined>();
 
   // --- Manejo de Spam-Click: Acumulador de deltas por ID de item ---
   private readonly progressTrigger$ = new Subject<{ id: string; delta: number }>();
@@ -45,39 +61,76 @@ export class ItemService {
   constructor() {
     this.setupDebouncedProgress();
     this.setupDebouncedSearch();
+    this.setupListRequests();
   }
 
   /**
    * Carga la lista de items desde la API aplicando los filtros vigentes en el backend.
    */
   loadItems(filters?: ItemFilters): void {
-    this._loading.set(true);
-    this._error.set(null);
-
-    let params = new HttpParams();
     const status = filters?.status ?? this._activeStatus();
     const q = filters?.q ?? this._searchQuery().trim();
     const sort = filters?.sort ?? this._sort();
-
-    if (status && status !== 'todos') params = params.set('status', status);
-    if (filters?.type) params = params.set('type', filters.type);
-    if (q) params = params.set('q', q);
-    if (sort) params = params.set('sort', sort);
-    if (filters?.order) params = params.set('order', filters.order);
-
-    this.http.get<MediaItem[]>(this.apiUrl, { params }).subscribe({
-      next: (items) => {
-        this._items.set(items);
-        this._loading.set(false);
-      },
-      error: (err) => {
-        this._error.set(err.message || 'Error al cargar los ítems');
-        this._loading.set(false);
-      },
+    const type = filters?.type ?? this._activeType();
+    this.listRequests$.next({
+      ...filters,
+      type: type === 'todos' ? undefined : type,
+      status: status === 'todos' ? undefined : status,
+      q,
+      sort,
+      order: filters?.order ?? this._order(),
     });
 
     // En paralelo, mantenemos sincronizadas las estadísticas globales
     this.loadStats();
+  }
+
+  private setupListRequests(): void {
+    this.listRequests$
+      .pipe(
+        switchMap((filters) => {
+          this._loading.set(true);
+          this._error.set(null);
+          let params = new HttpParams();
+          if (filters?.status) params = params.set('status', filters.status);
+          if (filters?.type) params = params.set('type', filters.type);
+          if (filters?.q) params = params.set('q', filters.q);
+          if (filters?.sort) params = params.set('sort', filters.sort);
+          if (filters?.order) params = params.set('order', filters.order);
+          return this.http.get<MediaItem[]>(this.apiUrl, { params }).pipe(
+            catchError((err: unknown) => {
+              this._error.set(err instanceof Error ? err.message : 'Error al cargar los ítems');
+              return of(null);
+            }),
+          );
+        }),
+      )
+      .subscribe((items) => {
+        if (items) this._items.set(items);
+        this._loading.set(false);
+      });
+  }
+
+  getItem(id: string) {
+    return this.http.get<MediaItemDetail>(`${this.apiUrl}/${encodeURIComponent(id)}`);
+  }
+
+  createItem(item: CreateMediaItem) {
+    return this.http.post<MediaItem>(this.apiUrl, item);
+  }
+
+  updateItem(id: string, item: UpdateMediaItem) {
+    return this.http.patch<MediaItem>(`${this.apiUrl}/${encodeURIComponent(id)}`, item);
+  }
+
+  uploadCover(id: string, file: File) {
+    const form = new FormData();
+    form.set('cover', file);
+    return this.http.put<{ cover_url: string }>(`${this.apiUrl}/${encodeURIComponent(id)}/cover`, form);
+  }
+
+  deleteItem(id: string) {
+    return this.http.delete<{ deleted: boolean }>(`${this.apiUrl}/${encodeURIComponent(id)}`);
   }
 
   /**
@@ -187,6 +240,18 @@ export class ItemService {
     this.loadItems();
   }
 
+  setActiveType(type: MediaType | 'todos'): void {
+    this._activeType.set(type);
+    this.loadItems();
+  }
+
+  showAllItems(): void {
+    this._activeStatus.set('todos');
+    this._activeType.set('todos');
+    this._searchQuery.set('');
+    this.loadItems();
+  }
+
   setSearchQuery(query: string): void {
     this._searchQuery.set(query);
     this.searchSubject$.next(query);
@@ -194,10 +259,21 @@ export class ItemService {
 
   setViewMode(mode: 'grid' | 'list'): void {
     this._viewMode.set(mode);
+    try { localStorage.setItem('tsuzuki-view-mode', mode); } catch { /* Storage may be disabled. */ }
   }
 
-  setSort(sort: string): void {
+  setSort(sort: ItemSort): void {
     this._sort.set(sort);
     this.loadItems();
+  }
+
+  setOrder(order: ItemOrder): void {
+    this._order.set(order);
+    this.loadItems();
+  }
+
+  private readViewMode(): 'grid' | 'list' {
+    try { return localStorage.getItem('tsuzuki-view-mode') === 'list' ? 'list' : 'grid'; }
+    catch { return 'grid'; }
   }
 }

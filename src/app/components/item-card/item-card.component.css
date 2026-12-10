@@ -51,6 +51,9 @@
   display: block;
 }
 
+.cover-link { position: absolute; inset: 0; z-index: 2; }
+.cover-link:focus-visible { outline: 3px solid #f1d89f; outline-offset: -5px; border-radius: 7px; }
+
 .cover-placeholder {
   width: 100%;
   height: 100%;
@@ -103,7 +106,6 @@
 .card:focus-visible .info-overlay,
 .card:focus-within .info-overlay {
   opacity: 1;
-  pointer-events: auto;
 }
 
 /* Degradado oscuro limpio sin empañar la imagen con blur */
@@ -132,6 +134,8 @@
   letter-spacing: -0.3px;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
 }
+
+.btn-action:focus-visible { outline: 3px solid #e9c176; outline-offset: 3px; border-radius: 3px; }
 
 .meta-row {
   display: grid;
@@ -225,4 +229,66 @@
 
 .btn-action:active {
   transform: scale(0.99);
+}
+
+/* La información principal permanece visible, también en pantallas táctiles. */
+.card {
+  aspect-ratio: 0.66;
+  border-radius: 7px;
+  background: #181c21;
+  border-color: #292c33;
+  box-shadow: 0 8px 22px #0005;
+}
+.card:hover,
+.card:focus-within {
+  border-color: #a78c59;
+  box-shadow: 0 12px 30px #0009;
+}
+.cover-img { filter: saturate(.78) brightness(.78); }
+.cover-placeholder {
+  background: radial-gradient(circle at 50% 30%, #54505a, #20232b 52%, #111419);
+  color: #bda873;
+  font-family: 'Playfair Display', Georgia, serif;
+}
+.top-badges { top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; gap: .25rem; }
+.badge { border-radius: 2px; background: #17191de8; color: #ead18e; font: 700 .56rem 'JetBrains Mono', monospace; text-transform: uppercase; }
+.badge-status { color: #62e0cb; }
+.info-overlay { opacity: 1; pointer-events: none; }
+.info-overlay .btn-action { pointer-events: auto; }
+.glass-panel {
+  gap: .5rem;
+  padding: 4.5rem .7rem .65rem;
+  background: linear-gradient(to top, #0e1116 0%, #0e1116f7 44%, #0e1116b8 70%, transparent 100%);
+}
+.title {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font: 700 clamp(.85rem, 1.5vw, 1.16rem)/1.2 'Playfair Display', Georgia, serif;
+  color: #f3eee5;
+  text-shadow: 0 1px 5px #000;
+}
+.meta-row { grid-template-columns: 1fr auto; gap: .4rem; }
+.progress-block { grid-column: 1 / -1; }
+.meta-label { color: #d3cabc; font: 600 .62rem 'JetBrains Mono', monospace; }
+.progress-track { height: 4px; background: #494745; }
+.progress-fill { background: #00d7bf; }
+.date-block { border: 0; padding: 0; }
+.meta-val { color: #bcb8ae; font-size: .63rem; }
+.score-block { color: #f1d58a; font-size: .72rem; }
+.btn-action {
+  padding: .42rem .3rem;
+  border-color: #4c463a;
+  border-radius: 5px;
+  background: #2b2c30;
+  color: #f2cf84;
+  font: 700 .65rem 'JetBrains Mono', monospace;
+}
+.btn-action:hover { background: #454035; border-color: #d5b36f; }
+@media (max-width: 560px) {
+  .meta-row { grid-template-columns: 1fr; }
+  .date-block, .score-block { display: none; }
+  .glass-panel { padding: 3rem .5rem .5rem; }
 }

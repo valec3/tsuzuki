@@ -1,9 +1,11 @@
 # 🚀 Guía de Despliegue e Infraestructura — Tsuzuki (完了)
 
-> **Stack**: Angular 21 (PWA) + Cloudflare Workers (API REST) + D1 (SQLite) + R2 (Backups) + Cloudflare Access (Zero Trust Auth).  
+> **Stack**: Angular 21 (PWA) + Cloudflare Workers (API REST) + D1 (SQLite) + R2 (Backups) + Better Auth (sesiones y cuentas tradicionales).
 > **Costo de infraestructura**: $0 / mes (100% Free Tier de Cloudflare).
 
 ---
+
+> **Configuración vigente:** las secciones de Cloudflare Access de esta guía son históricas. La autenticación actual usa Better Auth y requiere `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` y migración D1 002. Desactiva la política de Cloudflare Access sobre la app para permitir registro e inicio de sesión públicos.
 
 ## 1. Arquitectura de Despliegue
 
@@ -11,7 +13,7 @@ Tsuzuki utiliza el modelo moderno de **Cloudflare Workers con Assets Estáticos*
 - **Frontend**: Compilación estática de Angular (`dist/index/browser`) servida a través del CDN de Cloudflare Assets con soporte PWA y Service Worker.
 - **Backend**: API REST montada sobre Cloudflare Workers (`workers/api/index.ts`) bajo la ruta `/api/*`.
 - **Persistencia**: Cloudflare D1 Database (`tsuzuki-db`) accesible directamente desde el Worker vía binding `tsuzuki_db`.
-- **Seguridad**: Cloudflare Access (Zero Trust) protegiendo el dominio de borde antes de tocar tanto la SPA como la API.
+- **Seguridad**: Better Auth protege la API con sesiones; la biblioteca se consulta siempre por el usuario autenticado.
 
 ---
 
@@ -48,11 +50,20 @@ Copia el `database_id` que devuelve el comando y verifícalo en `wrangler.jsonc`
 ```
 
 ### 3.2 Aplicar Migraciones
-Las migraciones SQL residen en la carpeta `migrations/`.
+Las migraciones SQL residen en la carpeta `migrations/` y deben ejecutarse en orden:
+
+- **En la base de datos local (Desarrollo)**:
+  ```bash
+  npx wrangler d1 execute tsuzuki-db --local --file=migrations/001_initial.sql
+  npx wrangler d1 execute tsuzuki-db --local --file=migrations/002_auth_and_user_data.sql
+  npx wrangler d1 execute tsuzuki-db --local --file=migrations/003_anilist_unique.sql
+  ```
 
 - **En la base de datos remota (Producción)**:
   ```bash
   npx wrangler d1 execute tsuzuki-db --remote --file=migrations/001_initial.sql
+  npx wrangler d1 execute tsuzuki-db --remote --file=migrations/002_auth_and_user_data.sql
+  npx wrangler d1 execute tsuzuki-db --remote --file=migrations/003_anilist_unique.sql
   ```
 
 - **Verificar que las tablas e índices fueron creados**:
@@ -66,22 +77,30 @@ Las migraciones SQL residen en la carpeta `migrations/`.
 
 ---
 
-## 4. Almacenamiento de Backups (Cloudflare R2)
+## 4. Almacenamiento R2
 
-Para la retención diaria de snapshots de la base de datos:
+Para portadas y snapshots:
 ```bash
+npx wrangler r2 bucket create tsuzuki-covers
 npx wrangler r2 bucket create tsuzuki-backups
 ```
-Verifica que el binding en `wrangler.jsonc` coincida con el nombre creado:
+Verifica que ambos bindings en `wrangler.jsonc` coincidan:
 ```jsonc
 "r2_buckets": [
   {
+    "bucket_name": "tsuzuki-covers",
+    "binding": "tsuzuki_covers",
+    "remote": false
+  },
+  {
     "bucket_name": "tsuzuki-backups",
     "binding": "tsuzuki_backups",
-    "remote": true
+    "remote": false
   }
 ]
 ```
+
+`remote: false` usa una simulación local con `wrangler dev`; al desplegar, el Worker utiliza los buckets de Cloudflare. Las portadas se sirven mediante la API autenticada, sin habilitar acceso público al bucket.
 
 ---
 
@@ -89,12 +108,15 @@ Verifica que el binding en `wrangler.jsonc` coincida con el nombre creado:
 
 Los secretos de producción **NUNCA** se commitean al repositorio. Se inyectan de forma encriptada en la plataforma:
 
-### 5.1 Cloudflare Access (Audience Tag)
-Si activaste la validación estricta de AUD en el Worker:
-```bash
-npx wrangler secret put CF_ACCESS_AUDIENCE_ID
-# Pega el Audience Tag obtenido en Zero Trust Dashboard
-```
+### 5.1 Secretos de Better Auth
+- `BETTER_AUTH_SECRET`: clave aleatoria secreta de al menos 32 caracteres para firmar sesiones y contraseñas.
+  ```bash
+  npx wrangler secret put BETTER_AUTH_SECRET
+  ```
+- `BETTER_AUTH_URL`: la URL canónica pública HTTPS de la app en producción (ej. `https://tsuzuki.tu-subdominio.workers.dev`).
+  ```bash
+  npx wrangler secret put BETTER_AUTH_URL
+  ```
 
 ### 5.2 GitHub Token (Para Backups Off-site — Fase 5)
 ```bash

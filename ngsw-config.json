@@ -28,5 +28,17 @@
       }
     }
   ],
+  "dataGroups": [
+    {
+      "name": "items-api",
+      "urls": ["/api/items", "/api/items/**"],
+      "cacheConfig": {
+        "timeout": "5m",
+        "maxSize": 50,
+        "maxAge": "1h",
+        "strategy": "freshness"
+      }
+    }
+  ],
   "navigationRequestStrategy": "freshness"
 }
