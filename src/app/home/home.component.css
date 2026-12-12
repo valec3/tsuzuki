@@ -67,3 +67,43 @@
 @media (max-width: 520px) {
   .dialog-heading, .dialog-content, .dialog-actions { padding-inline: .85rem; }
 }
+
+.quick-add-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  margin-bottom: 1.1rem;
+  padding: .6rem .8rem;
+  border: 1px solid #2d3037;
+  border-radius: 8px;
+  background: #15181e;
+}
+.quick-title-input {
+  flex: 1 1 240px;
+  min-width: 0;
+  min-height: 38px;
+  padding: .45rem .75rem;
+  border: 1px solid #3f434c;
+  border-radius: 6px;
+  background: #0d1015;
+  color: #f4f0e9;
+  font: inherit;
+}
+.quick-chap-label {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  color: #c6c0b5;
+  font-size: .8rem;
+}
+.quick-chap-input {
+  width: 4.8rem;
+  min-height: 38px;
+  padding: .45rem .55rem;
+  border: 1px solid #3f434c;
+  border-radius: 6px;
+  background: #0d1015;
+  color: #f4f0e9;
+  font: 700 .85rem 'JetBrains Mono', monospace;
+}

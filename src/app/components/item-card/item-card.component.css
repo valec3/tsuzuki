@@ -298,3 +298,30 @@
   .date-block, .score-block { display: none; }
   .glass-panel { padding: 3rem .5rem .5rem; }
 }
+
+.meta-label-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #d6dde6;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.meta-label-btn:hover { color: #f1d89f; text-decoration: underline; }
+.chapter-edit-row { display: flex; align-items: center; gap: .35rem; pointer-events: auto; }
+.chapter-inline-input {
+  width: 4.5rem;
+  padding: .2rem .4rem;
+  border: 1px solid #e9c176;
+  border-radius: 4px;
+  background: #101318;
+  color: #f4f0e9;
+  font: 700 .8rem 'JetBrains Mono', monospace;
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}

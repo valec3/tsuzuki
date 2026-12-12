@@ -28,6 +28,7 @@ export class HomeComponent implements OnInit {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router, { optional: true });
   private readonly addDialogTemplate = viewChild<TemplateRef<unknown>>('addDialog');
+  private readonly scanDialogTemplate = viewChild<TemplateRef<unknown>>('scanDialog');
   private addDialogRef: MatDialogRef<unknown> | null = null;
   private backupDialogRef: MatDialogRef<unknown> | null = null;
   private scanDialogRef: MatDialogRef<unknown> | null = null;
@@ -108,6 +109,13 @@ export class HomeComponent implements OnInit {
       if (tpl) setTimeout(() => this.openAddDialog(tpl));
       void this.router?.navigate([], { queryParams: {}, replaceUrl: true });
     }
+    const importList = params?.get('import_list')?.trim();
+    if (importList) {
+      this.scanImportText.set(importList);
+      const tpl = this.scanDialogTemplate();
+      if (tpl) setTimeout(() => this.openScanDialog(tpl));
+      void this.router?.navigate([], { queryParams: {}, replaceUrl: true });
+    }
   }
 
   protected signOut(): void { void this.auth.signOut(); }
@@ -130,6 +138,40 @@ export class HomeComponent implements OnInit {
       next: () => { this.settings.update((value) => value ? { ...value, registrations_open: Number(open) } : value); this.settingsMessage.set('Configuración guardada.'); },
       error: () => this.settingsMessage.set('No se pudo guardar la configuración.'),
     });
+  }
+
+  protected readonly quickTitle = signal('');
+  protected readonly quickChapter = signal(0);
+  protected readonly quickAdding = signal(false);
+
+  protected onQuickAdd(event: SubmitEvent, titleInput: HTMLInputElement): void {
+    event.preventDefault();
+    const title = this.quickTitle().trim();
+    if (!title || this.quickAdding()) return;
+    const chapter = Math.max(0, Math.floor(Number(this.quickChapter()) || 0));
+    this.quickAdding.set(true);
+    this.itemService.createItem({
+      title,
+      type: 'manhwa',
+      status: chapter > 0 ? 'en_curso' : 'pendiente',
+      current_chapter: chapter,
+    }).subscribe({
+      next: () => {
+        this.quickAdding.set(false);
+        this.quickTitle.set('');
+        this.quickChapter.set(0);
+        this.itemService.showAllItems();
+        titleInput.focus();
+      },
+      error: () => {
+        this.quickAdding.set(false);
+        this.createNotice.set('No se pudo agregar el título rápido.');
+      },
+    });
+  }
+
+  protected onChapterChange(event: { id: string; chapter: number }): void {
+    this.itemService.setChapter(event.id, event.chapter);
   }
 
   protected onIncrement(id: string): void {
@@ -274,6 +316,21 @@ export class HomeComponent implements OnInit {
     this.scanImportText.set((event.target as HTMLTextAreaElement).value);
     this.scanError.set(null);
     this.scanSuccess.set(null);
+  }
+
+  protected readonly listBookmarkletCopied = signal(false);
+
+  protected getListExtractorBookmarkletHref(): string {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const script = `(()=>{const seen=new Set();const out=[];const links=document.querySelectorAll('a[href]');for(const a of links){const href=a.href||'';if(!/\\/(series|manga|manhwa|comic|obra|titulo|title|book|leer)\\//i.test(href))continue;const img=a.querySelector('img');const h=a.querySelector('h1,h2,h3,h4,[class*="title"],[class*="name"]');let t=(h?.innerText||img?.alt||a.innerText||'').trim().replace(/\\s+/g,' ');if(!t||t.length<2||t.length>150)continue;const key=t.toLowerCase();if(seen.has(key))continue;seen.add(key);out.push(t+' | 0 | '+href);}if(out.length===0){alert('No se detectaron mangas en esta página. Asegúrate de estar en tu lista de Siguiendo o Biblioteca.');return;}window.open('${origin}/?import_list='+encodeURIComponent(out.slice(0,100).join('\\n')),'_blank');})();`;
+    return `javascript:${encodeURIComponent(script)}`;
+  }
+
+  protected copyListBookmarklet(): void {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(this.getListExtractorBookmarkletHref()).then(() => {
+      this.listBookmarkletCopied.set(true);
+    });
   }
 
   protected getBookmarkletHref(): string {

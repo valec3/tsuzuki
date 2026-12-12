@@ -33,7 +33,32 @@
 
       <div class="meta-row">
         <div class="progress-block">
-          <span class="meta-label">Capítulos: {{ item().current_chapter }} / {{ item().total_chapters || '?' }}</span>
+          @if (editingChapter()) {
+            <div class="chapter-edit-row" (click)="$event.stopPropagation()">
+              <label class="sr-only" [attr.for]="'chap-' + item().id">Capítulo actual</label>
+              <input
+                #chapInput
+                [id]="'chap-' + item().id"
+                type="number"
+                min="0"
+                step="1"
+                class="chapter-inline-input"
+                [value]="item().current_chapter"
+                (keydown)="onChapterKeydown($event, chapInput)"
+                (blur)="commitChapter(chapInput.value)"
+              />
+              <span class="meta-label">/ {{ item().total_chapters || '?' }}</span>
+            </div>
+          } @else {
+            <button
+              type="button"
+              class="meta-label-btn"
+              title="Clic para editar el capítulo exacto"
+              (click)="startEditChapter($event)"
+            >
+              Capítulos: {{ item().current_chapter }} / {{ item().total_chapters || '?' }} ✎
+            </button>
+          }
           <div
             class="progress-track"
             role="progressbar"

@@ -180,6 +180,34 @@ export class ItemService {
     this.progressTrigger$.next({ id, delta });
   }
 
+  setChapter(id: string, value: number): void {
+    const clean = Math.max(0, Math.floor(value));
+    const currentItem = this._items().find((i) => i.id === id);
+    if (!currentItem || currentItem.current_chapter === clean) return;
+
+    this._items.update((items) =>
+      items.map((item) => (item.id === id ? { ...item, current_chapter: clean } : item)),
+    );
+
+    this.http
+      .post<MediaItem>(`${this.apiUrl}/${encodeURIComponent(id)}/progress`, {
+        mode: 'value',
+        value: clean,
+      })
+      .subscribe({
+        next: (updatedItem) => {
+          this._items.update((items) =>
+            items.map((item) => (item.id === id ? updatedItem : item)),
+          );
+          this.loadStats();
+        },
+        error: (err) => {
+          this._error.set(err.message || 'No se pudo actualizar el capítulo');
+          this.loadItems();
+        },
+      });
+  }
+
   /**
    * Configura la tubería de Debounce con RxJS:
    * Espera 400ms tras el último click para enviar un único request consolidado a la DB.

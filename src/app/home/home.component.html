@@ -16,14 +16,17 @@
         </div>
         <mat-dialog-content class="dialog-content">
           <section class="backup-section" aria-labelledby="bookmarklet-title">
-            <h3 id="bookmarklet-title">1. Botón rápido en tu navegador (Bookmarklet)</h3>
-            <p>Arrastra este botón a tu barra de marcadores. Cuando estés viendo un manhwa en Olympus, ManhwaWeb o cualquier scan, haz clic en él para enviarlo a Tsuzuki con un toque:</p>
+            <h3 id="bookmarklet-title">1. Extraer lista completa desde cualquier Scan (1 clic)</h3>
+            <p>Arrastra este botón a tu barra de marcadores (<code>Ctrl+Shift+B</code>). Cuando estés en tu página de <strong>Siguiendo / Biblioteca</strong> en Olympus, ManhwaWeb o cualquier scan, haz clic en él para traer todos tus mangas de golpe:</p>
             <div style="display:flex; gap:.6rem; flex-wrap:wrap; align-items:center;">
-              <a class="btn-primary" [href]="getBookmarkletHref()" style="text-decoration:none;">＋ Enviar a Tsuzuki</a>
-              <button type="button" class="dialog-cancel" (click)="copyBookmarklet()">
-                {{ bookmarkletCopied() ? '✓ Copiado' : 'Copiar código' }}
+              <a class="btn-primary" [href]="getListExtractorBookmarkletHref()" style="text-decoration:none;">📦 Extraer lista a Tsuzuki</a>
+              <button type="button" class="dialog-cancel" (click)="copyListBookmarklet()">
+                {{ listBookmarkletCopied() ? '✓ Copiado' : 'Copiar código' }}
               </button>
             </div>
+            <p style="margin-top:.4rem;">¿Solo quieres enviar el manga que estás leyendo ahora? Arrastra también este:
+              <a [href]="getBookmarkletHref()" style="color:#f1d89f; text-decoration:underline;">＋ Enviar 1 manga</a>
+            </p>
           </section>
           <hr class="dialog-divider" />
           <section class="backup-section" aria-labelledby="bulk-scan-title">
@@ -168,6 +171,36 @@
       (searchQueryChange)="onSearchChange($event)"
     />
 
+    <form class="quick-add-bar" (submit)="onQuickAdd($event, quickTitleInput)" aria-label="Agregar manhwa rápido">
+      <input
+        #quickTitleInput
+        type="text"
+        class="quick-title-input"
+        placeholder="⚡ Agregar rápido (escribe el título y presiona Enter)..."
+        maxlength="500"
+        autocomplete="off"
+        [value]="quickTitle()"
+        (input)="quickTitle.set(quickTitleInput.value)"
+        [disabled]="quickAdding()"
+      />
+      <label class="quick-chap-label">
+        <span>Cap.</span>
+        <input
+          #quickChapInput
+          type="number"
+          min="0"
+          step="1"
+          class="quick-chap-input"
+          [value]="quickChapter()"
+          (input)="quickChapter.set(+quickChapInput.value || 0)"
+          [disabled]="quickAdding()"
+        />
+      </label>
+      <button type="submit" class="btn-primary" [disabled]="quickAdding() || !quickTitle().trim()">
+        {{ quickAdding() ? 'Agregando…' : '+ Agregar' }}
+      </button>
+    </form>
+
     @if (settings(); as adminSettings) {
       <details class="admin-panel">
         <summary>Administrar registros</summary>
@@ -190,7 +223,7 @@
     } @else if (items().length > 0) {
       @if (viewMode() === 'grid') {
         <section class="grid" aria-label="Biblioteca de medios">
-          @for (item of items(); track item.id) { <app-item-card [item]="item" (increment)="onIncrement($event)" /> }
+          @for (item of items(); track item.id) { <app-item-card [item]="item" (increment)="onIncrement($event)" (chapterChange)="onChapterChange($event)" /> }
         </section>
       } @else {
         <ul class="list-view" aria-label="Biblioteca de medios">

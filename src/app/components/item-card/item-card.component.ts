@@ -26,6 +26,8 @@ export class ItemCardComponent {
 
   /** Salida: emite el ID del ítem cuando se hace click en +1 */
   readonly increment = output<string>();
+  readonly chapterChange = output<{ id: string; chapter: number }>();
+  protected readonly editingChapter = signal(false);
 
   /** Porcentaje de progreso calculado reactivamente */
   protected readonly progressPercentage = computed(() => {
@@ -54,5 +56,34 @@ export class ItemCardComponent {
   protected onIncrementClick(event: MouseEvent): void {
     event.stopPropagation();
     this.increment.emit(this.item().id);
+  }
+
+  protected startEditChapter(event: MouseEvent, input?: HTMLInputElement): void {
+    event.stopPropagation();
+    event.preventDefault();
+    this.editingChapter.set(true);
+    setTimeout(() => {
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  protected commitChapter(raw: string): void {
+    if (!this.editingChapter()) return;
+    this.editingChapter.set(false);
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed !== this.item().current_chapter) {
+      this.chapterChange.emit({ id: this.item().id, chapter: parsed });
+    }
+  }
+
+  protected onChapterKeydown(event: KeyboardEvent, input: HTMLInputElement): void {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      this.commitChapter(input.value);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      this.editingChapter.set(false);
+    }
   }
 }
