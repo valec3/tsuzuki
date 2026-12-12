@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, output, signal 
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { NgOptimizedImage } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { Subject, catchError, debounceTime, distinctUntilChanged, from, map, of, switchMap } from 'rxjs';
 import type { CatalogResult } from '../../models/catalog.model';
 
 type SearchType = 'all' | 'anime' | 'manga';
@@ -85,14 +85,17 @@ export class CatalogSearchComponent {
         const params = new HttpParams().set('q', term.q).set('type', term.type);
         return this.http.get<{ results: CatalogResult[] }>('/api/external/search', { params }).pipe(
           map(({ results }) => ({ term, results: results.map((result) => ({ ...result, provider: 'anilist' as const })) })),
-          catchError((response: unknown) => {
-            if (this.isCurrent(term)) {
-              this.error.set(response instanceof HttpErrorResponse && typeof response.error?.error === 'string'
-                ? response.error.error
-                : 'No se pudo consultar AniList. Inténtalo de nuevo.');
-            }
-            return of({ term, results: [] as CatalogResult[] });
-          }),
+          catchError(() => from(this.searchAniListDirect(term.q, term.type)).pipe(
+            map((results) => ({ term, results })),
+            catchError((response: unknown) => {
+              if (this.isCurrent(term)) {
+                this.error.set(response instanceof HttpErrorResponse && typeof response.error?.error === 'string'
+                  ? response.error.error
+                  : 'No se pudo consultar AniList. Inténtalo de nuevo.');
+              }
+              return of({ term, results: [] as CatalogResult[] });
+            }),
+          )),
         );
       }),
       takeUntilDestroyed(this.destroyRef),
@@ -120,6 +123,37 @@ export class CatalogSearchComponent {
     this.query.set('');
     this.loading.set(false);
     this.terms.next({ q: '', type: this.type() });
+  }
+
+  private async searchAniListDirect(q: string, type: SearchType): Promise<CatalogResult[]> {
+    const hasType = type !== 'all';
+    const query = `query SearchMedia($search: String!${hasType ? ', $type: MediaType!' : ''}) {
+      Page(page: 1, perPage: 10) {
+        media(search: $search${hasType ? ', type: $type' : ''}, isAdult: false, sort: SEARCH_MATCH) {
+          id title { romaji english native } type format countryOfOrigin
+          description(asHtml: false) coverImage { large } episodes chapters siteUrl
+        }
+      }
+    }`;
+    const res = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ query, variables: hasType ? { search: q, type: type.toUpperCase() } : { search: q } }),
+    });
+    if (!res.ok) throw new Error('AniList unavailable');
+    const json = await res.json() as { data?: { Page?: { media?: any[] } } };
+    const mediaList = json.data?.Page?.media ?? [];
+    return mediaList.map((m) => ({
+      id: m.id,
+      provider: 'anilist' as const,
+      title: m.title?.english || m.title?.romaji || m.title?.native || 'Sin título',
+      title_native: m.title?.native ?? null,
+      type: m.type === 'ANIME' ? 'anime' : m.format === 'NOVEL' ? 'novela_ligera' : m.countryOfOrigin === 'KR' ? 'manhwa' : m.countryOfOrigin === 'CN' ? 'manhua' : 'manga',
+      cover_url: m.coverImage?.large ?? null,
+      synopsis: m.description ?? null,
+      total_chapters: m.type === 'ANIME' ? (m.episodes ?? null) : (m.chapters ?? null),
+      source_url: m.siteUrl ?? `https://anilist.co/${String(m.type).toLowerCase()}/${m.id}`,
+    }));
   }
 
   private isCurrent(term: SearchTerm): boolean {
