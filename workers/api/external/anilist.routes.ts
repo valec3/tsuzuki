@@ -67,7 +67,11 @@ external.get('/search', async (c) => {
   try {
     response = await fetch('https://graphql.anilist.co', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'User-Agent': 'Tsuzuki/1.0',
+      },
       body: JSON.stringify({
         query: searchQuery(type !== 'all'),
         variables: type === 'all' ? { search: q } : { search: q, type: type.toUpperCase() },

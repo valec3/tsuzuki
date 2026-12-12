@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, TemplateRef, viewChild } from '@angular/core';
+import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ItemService } from '../services/item.service';
 import { ItemCardComponent } from '../components/item-card/item-card.component';
@@ -27,6 +28,7 @@ export class HomeComponent implements OnInit {
   private readonly backupService = inject(BackupService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router, { optional: true });
+  private readonly sanitizer = inject(DomSanitizer);
   private readonly addDialogTemplate = viewChild<TemplateRef<unknown>>('addDialog');
   private readonly scanDialogTemplate = viewChild<TemplateRef<unknown>>('scanDialog');
   private addDialogRef: MatDialogRef<unknown> | null = null;
@@ -319,6 +321,14 @@ export class HomeComponent implements OnInit {
   }
 
   protected readonly listBookmarkletCopied = signal(false);
+
+  protected getListExtractorSafeHref(): SafeUrl {
+    return this.sanitizer.bypassSecurityTrustUrl(this.getListExtractorBookmarkletHref());
+  }
+
+  protected getBookmarkletSafeHref(): SafeUrl {
+    return this.sanitizer.bypassSecurityTrustUrl(this.getBookmarkletHref());
+  }
 
   protected getListExtractorBookmarkletHref(): string {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
