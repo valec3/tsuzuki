@@ -119,6 +119,10 @@ export class ItemService {
     return this.http.post<MediaItem>(this.apiUrl, item);
   }
 
+  bulkCreateItems(items: CreateMediaItem[]) {
+    return this.http.post<{ imported: number }>(`${this.apiUrl}/bulk`, { items });
+  }
+
   updateItem(id: string, item: UpdateMediaItem) {
     return this.http.patch<MediaItem>(`${this.apiUrl}/${encodeURIComponent(id)}`, item);
   }

@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, TemplateRef } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, TemplateRef, viewChild } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ItemService } from '../services/item.service';
 import { ItemCardComponent } from '../components/item-card/item-card.component';
 import { CreateMediaItem, ItemSort, ItemStatus, MediaItem, MediaType } from '../models/item.model';
@@ -25,8 +25,20 @@ export class HomeComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly dialog = inject(MatDialog);
   private readonly backupService = inject(BackupService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router, { optional: true });
+  private readonly addDialogTemplate = viewChild<TemplateRef<unknown>>('addDialog');
   private addDialogRef: MatDialogRef<unknown> | null = null;
   private backupDialogRef: MatDialogRef<unknown> | null = null;
+  private scanDialogRef: MatDialogRef<unknown> | null = null;
+  protected readonly scanImportText = signal('');
+  protected readonly scanBusy = signal(false);
+  protected readonly scanError = signal<string | null>(null);
+  protected readonly scanSuccess = signal<string | null>(null);
+  protected readonly bookmarkletCopied = signal(false);
+  protected readonly parsedScanItems = computed(() => this.parseScanLines(this.scanImportText()));
+  protected readonly draftSourceUrl = signal<string | null>(null);
+  protected readonly draftChapter = signal(0);
   protected readonly backupBusy = signal(false);
   protected readonly backupError = signal<string | null>(null);
   protected readonly backupSuccess = signal<string | null>(null);
@@ -40,7 +52,11 @@ export class HomeComponent implements OnInit {
   protected readonly draftTitle = signal('');
   protected readonly draftCoverUrl = signal('');
   protected readonly failedPreviewUrl = signal('');
+  protected readonly pastedCoverFile = signal<File | null>(null);
+  private readonly pastedPreviewUrl = signal<string | null>(null);
   protected readonly coverPreviewUrl = computed(() => {
+    const pasted = this.pastedPreviewUrl();
+    if (pasted) return pasted;
     const value = this.draftCoverUrl().trim();
     try {
       const url = new URL(value);
@@ -77,6 +93,20 @@ export class HomeComponent implements OnInit {
     this.itemService.loadItems();
     if (this.auth.user()?.role === 'admin') {
       this.http.get<RegistrationSettings>('/api/admin/settings').subscribe({ next: (settings) => this.settings.set(settings) });
+    }
+    const params = this.route?.snapshot.queryParamMap;
+    const addTitle = params?.get('add_title')?.trim();
+    const addUrl = params?.get('add_url')?.trim();
+    const addCover = params?.get('add_cover')?.trim();
+    const addChapter = Number(params?.get('add_chapter') ?? 0);
+    if (addTitle || addUrl) {
+      if (addTitle) this.draftTitle.set(addTitle);
+      if (addUrl) this.draftSourceUrl.set(addUrl);
+      if (addCover) this.draftCoverUrl.set(addCover);
+      if (Number.isInteger(addChapter) && addChapter >= 0) this.draftChapter.set(addChapter);
+      const tpl = this.addDialogTemplate();
+      if (tpl) setTimeout(() => this.openAddDialog(tpl));
+      void this.router?.navigate([], { queryParams: {}, replaceUrl: true });
     }
   }
 
@@ -219,13 +249,142 @@ export class HomeComponent implements OnInit {
     });
   }
 
+  protected openScanDialog(template: TemplateRef<unknown>): void {
+    this.scanError.set(null);
+    this.scanSuccess.set(null);
+    this.bookmarkletCopied.set(false);
+    this.scanDialogRef = this.dialog.open(template, {
+      width: 'min(620px, calc(100vw - 2rem))',
+      maxWidth: 'none',
+      maxHeight: '90dvh',
+      panelClass: 'tsuzuki-dialog',
+      ariaLabelledBy: 'scan-dialog-title',
+      restoreFocus: true,
+    });
+    this.scanDialogRef.afterClosed().subscribe(() => {
+      this.scanDialogRef = null;
+    });
+  }
+
+  protected closeScanDialog(): void {
+    if (!this.scanBusy()) this.scanDialogRef?.close();
+  }
+
+  protected onScanTextInput(event: Event): void {
+    this.scanImportText.set((event.target as HTMLTextAreaElement).value);
+    this.scanError.set(null);
+    this.scanSuccess.set(null);
+  }
+
+  protected getBookmarkletHref(): string {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const script = `(()=>{const t=document.querySelector('h1')?.innerText?.trim()||document.title.split('|')[0].split('-')[0].trim();const c=document.querySelector('meta[property="og:image"]')?.content||'';const u=location.href;window.open('${origin}/?add_title='+encodeURIComponent(t)+'&add_url='+encodeURIComponent(u)+'&add_cover='+encodeURIComponent(c),'_blank');})();`;
+    return `javascript:${encodeURIComponent(script)}`;
+  }
+
+  protected copyBookmarklet(): void {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(this.getBookmarkletHref()).then(() => {
+      this.bookmarkletCopied.set(true);
+    });
+  }
+
+  protected onImportScans(): void {
+    const items = this.parsedScanItems();
+    if (items.length === 0 || this.scanBusy()) return;
+    this.scanBusy.set(true);
+    this.scanError.set(null);
+    this.scanSuccess.set(null);
+    this.itemService.bulkCreateItems(items).subscribe({
+      next: (res) => {
+        this.scanBusy.set(false);
+        this.scanSuccess.set(`¡Listo! Se importaron ${res.imported} títulos a tu biblioteca.`);
+        this.scanImportText.set('');
+        this.itemService.showAllItems();
+      },
+      error: () => {
+        this.scanBusy.set(false);
+        this.scanError.set('No se pudieron importar los títulos. Revisa el formato e inténtalo de nuevo.');
+      },
+    });
+  }
+
+  private parseScanLines(raw: string): CreateMediaItem[] {
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const result: CreateMediaItem[] = [];
+    for (const line of lines.slice(0, 100)) {
+      const parts = line.split('|').map((p) => p.trim()).filter(Boolean);
+      let title = '';
+      let chapter = 0;
+      let sourceUrl: string | null = null;
+
+      for (const part of parts) {
+        if (/^https?:\/\//i.test(part)) {
+          sourceUrl = part;
+        } else if (/^\d+$/.test(part)) {
+          chapter = Number(part);
+        } else if (!title) {
+          title = part;
+        }
+      }
+
+      if (!title && sourceUrl) {
+        try {
+          const slug = new URL(sourceUrl).pathname.split('/').filter(Boolean).pop() ?? '';
+          title = slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+        } catch { /* ignore invalid url */ }
+      }
+
+      if (title) {
+        result.push({
+          title: title.slice(0, 500),
+          type: 'manhwa',
+          status: chapter > 0 ? 'en_curso' : 'pendiente',
+          current_chapter: chapter,
+          source_url: sourceUrl,
+        });
+      }
+    }
+    return result;
+  }
+
   private onAddDialogClosed(): void {
     this.addDialogRef = null;
     this.selectedCatalog.set(null);
     this.draftTitle.set('');
     this.draftCoverUrl.set('');
+    this.draftSourceUrl.set(null);
+    this.draftChapter.set(0);
     this.failedPreviewUrl.set('');
+    this.clearPastedCover();
     this.createError.set(null);
+  }
+
+  protected onDialogPaste(event: ClipboardEvent): void {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (!item.type.startsWith('image/')) continue;
+      const file = item.getAsFile();
+      if (!file) continue;
+      event.preventDefault();
+      if (file.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        this.createError.set('La imagen pegada debe ser JPG, PNG o WebP de hasta 5 MB.');
+        return;
+      }
+      this.clearPastedCover();
+      this.pastedCoverFile.set(file);
+      this.pastedPreviewUrl.set(URL.createObjectURL(file));
+      this.createError.set(null);
+      return;
+    }
+  }
+
+  protected clearPastedCover(): void {
+    const prev = this.pastedPreviewUrl();
+    if (prev) URL.revokeObjectURL(prev);
+    this.pastedPreviewUrl.set(null);
+    this.pastedCoverFile.set(null);
   }
 
   protected onCatalogSelected(result: CatalogResult, titleInput: HTMLInputElement): void {
@@ -259,22 +418,28 @@ export class HomeComponent implements OnInit {
     const selected = this.selectedCatalog();
     const coverUrl = String(data.get('cover_url') ?? '').trim() || null;
     const image = data.get('cover_file');
-    const coverFile = image instanceof File && image.size > 0 ? image : null;
+    const selectedFile = image instanceof File && image.size > 0 ? image : null;
+    const coverFile = selectedFile ?? this.pastedCoverFile();
     if (coverFile && (coverFile.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(coverFile.type))) {
       this.createError.set('Selecciona una portada JPG, PNG o WebP de hasta 5 MB.');
       return;
     }
+    const currentChapterRaw = Number(data.get('current_chapter') ?? 0);
+    const currentChapter = Number.isInteger(currentChapterRaw) && currentChapterRaw >= 0 ? currentChapterRaw : 0;
     const item: CreateMediaItem = {
       title: String(data.get('title') ?? '').trim(),
-      type: String(data.get('type') ?? 'otro') as CreateMediaItem['type'],
+      type: String(data.get('type') ?? 'manhwa') as CreateMediaItem['type'],
       status: 'pendiente',
+      current_chapter: currentChapter,
       ...(selected ? {
         synopsis: selected.synopsis,
         total_chapters: selected.total_chapters && selected.total_chapters > 0 ? selected.total_chapters : null,
         source_url: selected.source_url,
         external_id: String(selected.id),
         external_source: selected.provider,
-      } : {}),
+      } : {
+        source_url: this.draftSourceUrl(),
+      }),
       cover_url: coverUrl,
     };
     if (!item.title) return;

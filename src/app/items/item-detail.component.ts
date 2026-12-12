@@ -80,6 +80,7 @@ export class ItemDetailComponent implements OnInit {
         this.item.set({ ...saved, history: current.history });
         this.saving.set(false);
         this.itemsService.loadItems();
+        void this.router.navigate(['/']);
       },
       error: () => { this.error.set('No se pudieron guardar los cambios. Revisa los datos e inténtalo otra vez.'); this.saving.set(false); },
     });

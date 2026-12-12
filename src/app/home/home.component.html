@@ -6,8 +6,55 @@
     </div>
     <nav class="top-nav" aria-label="Navegación principal"><span class="nav-current" aria-current="page">✦ Biblioteca</span></nav>
     <div class="top-actions">
+      <button class="backup-trigger" type="button" aria-haspopup="dialog" (click)="openScanDialog(scanDialog)">⤒ Importar Scans</button>
       <button class="backup-trigger" type="button" aria-haspopup="dialog" (click)="openBackupDialog(backupDialog)">⤓ Respaldo</button>
       <button class="add-trigger" type="button" aria-haspopup="dialog" (click)="openAddDialog(addDialog)">＋ Añadir tomo</button>
+      <ng-template #scanDialog>
+        <div class="dialog-heading">
+          <div><p class="dialog-eyebrow">OLYMPUS · MANHWAWEB · SCANS</p><h2 id="scan-dialog-title">Importar desde Scans</h2></div>
+          <button class="dialog-close" type="button" aria-label="Cerrar ventana" [disabled]="scanBusy()" (click)="closeScanDialog()">✕</button>
+        </div>
+        <mat-dialog-content class="dialog-content">
+          <section class="backup-section" aria-labelledby="bookmarklet-title">
+            <h3 id="bookmarklet-title">1. Botón rápido en tu navegador (Bookmarklet)</h3>
+            <p>Arrastra este botón a tu barra de marcadores. Cuando estés viendo un manhwa en Olympus, ManhwaWeb o cualquier scan, haz clic en él para enviarlo a Tsuzuki con un toque:</p>
+            <div style="display:flex; gap:.6rem; flex-wrap:wrap; align-items:center;">
+              <a class="btn-primary" [href]="getBookmarkletHref()" style="text-decoration:none;">＋ Enviar a Tsuzuki</a>
+              <button type="button" class="dialog-cancel" (click)="copyBookmarklet()">
+                {{ bookmarkletCopied() ? '✓ Copiado' : 'Copiar código' }}
+              </button>
+            </div>
+          </section>
+          <hr class="dialog-divider" />
+          <section class="backup-section" aria-labelledby="bulk-scan-title">
+            <h3 id="bulk-scan-title">2. Importación masiva por lista o URLs</h3>
+            <p>Pega una línea por cada manga/manhwa. Formatos aceptados:<br />
+              <code>https://olympusbiblioteca.com/series/solo-leveling</code><br />
+              <code>Omniscient Reader | 210 | https://manhwaweb.com/...</code><br />
+              <code>Nano Machine | 180</code>
+            </p>
+            <textarea
+              rows="6"
+              placeholder="Pega aquí tus URLs o títulos (uno por línea)..."
+              [value]="scanImportText()"
+              (input)="onScanTextInput($event)"
+              [disabled]="scanBusy()"
+              style="width:100%; padding:.6rem; border:1px solid #777065; border-radius:5px; background:#101318; color:#f4f0e9; font:inherit; resize:vertical;"
+            ></textarea>
+            @if (parsedScanItems().length > 0) {
+              <p class="selected-file" role="status">Detectados <strong>{{ parsedScanItems().length }}</strong> títulos listos para importar como Manhwa.</p>
+            }
+            @if (scanError()) { <p role="alert" class="dialog-error">{{ scanError() }}</p> }
+            @if (scanSuccess()) { <p role="status" class="dialog-success">{{ scanSuccess() }}</p> }
+          </section>
+        </mat-dialog-content>
+        <mat-dialog-actions class="dialog-actions">
+          <button class="dialog-cancel" type="button" [disabled]="scanBusy()" (click)="closeScanDialog()">Cerrar</button>
+          <button class="btn-primary" type="button" [disabled]="scanBusy() || parsedScanItems().length === 0" (click)="onImportScans()">
+            {{ scanBusy() ? 'Importando…' : 'Importar ' + parsedScanItems().length + ' títulos' }}
+          </button>
+        </mat-dialog-actions>
+      </ng-template>
       <ng-template #backupDialog>
         <div class="dialog-heading">
           <div><p class="dialog-eyebrow">COPIA DE SEGURIDAD</p><h2 id="backup-dialog-title">Respaldo y restauración</h2></div>
@@ -50,7 +97,7 @@
           <div><p class="dialog-eyebrow">TU BIBLIOTECA</p><h2 id="add-item-title">Añadir un medio</h2></div>
           <button class="dialog-close" type="button" aria-label="Cerrar ventana" [disabled]="creating()" (click)="closeAddDialog()">✕</button>
         </div>
-        <mat-dialog-content class="dialog-content" style="background-color: #1b1d23; color: #f4f0e9">
+        <mat-dialog-content class="dialog-content" style="background-color: #1b1d23; color: #f4f0e9" (paste)="onDialogPaste($event)">
           <app-catalog-search (selected)="onCatalogSelected($event, titleInput)" />
           @if (selectedCatalog(); as selected) {
             <div class="selected-media" role="status">
@@ -63,7 +110,7 @@
             <div class="form-row">
               <label>Título <input #titleInput name="title" required maxlength="500" autocomplete="off" [value]="draftTitle()" (input)="onTitleInput($event)" /></label>
               <label>Tipo
-                <select name="type" [value]="selectedCatalog()?.type ?? 'otro'">
+                <select name="type" [value]="selectedCatalog()?.type ?? 'manhwa'">
                   <option value="manga">Manga</option><option value="manhwa">Manhwa</option>
                   <option value="manhua">Manhua</option><option value="anime">Anime</option>
                   <option value="donghua">Donghua</option><option value="novela_ligera">Novela ligera</option>
@@ -71,6 +118,7 @@
                 </select>
               </label>
             </div>
+            <label>Capítulo actual <input name="current_chapter" type="number" min="0" step="1" [value]="draftChapter()" /></label>
             <div class="cover-fields">
               <label>URL de portada
                 <input name="cover_url" type="url" inputmode="url" placeholder="https://ejemplo.com/portada.jpg"
@@ -81,7 +129,13 @@
                   (error)="failedPreviewUrl.set(preview)" />
               }
             </div>
-            <p id="cover-input-help">Pega una URL o sube tu imagen. El archivo tiene prioridad.</p>
+            <p id="cover-input-help">Pega una URL, pega una imagen (Ctrl+V) o sube tu archivo. La imagen pegada o el archivo tienen prioridad.</p>
+            @if (pastedCoverFile(); as pasted) {
+              <div class="selected-media" role="status">
+                <span>Imagen pegada desde portapapeles ({{ pasted.type }})</span>
+                <button type="button" (click)="clearPastedCover()">Quitar imagen</button>
+              </div>
+            }
             <label>Archivo de portada <span class="optional">(opcional)</span>
               <input name="cover_file" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="new-cover-help" />
             </label>

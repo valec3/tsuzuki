@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import type { Env } from '../shared/types';
 import { AppError } from '../shared/errors';
 import { ulid } from '../shared/ulid';
@@ -161,6 +162,57 @@ items.post('/', async (c) => {
 
   const item = await db.prepare('SELECT * FROM media_items WHERE id = ? AND user_id = ?').bind(id, c.get('auth').user.id).first();
   return c.json(item, 201);
+});
+
+const BulkCreateSchema = z.object({
+  items: z.array(CreateItemSchema).min(1).max(100),
+});
+
+items.post('/bulk', async (c) => {
+  const db = c.var.db;
+  const userId = c.get('auth').user.id;
+  const body = await c.req.json();
+  const parsed = BulkCreateSchema.safeParse(body);
+
+  if (!parsed.success) {
+    throw new AppError('VALIDATION_ERROR', 'Lista de medios inválida.', 400);
+  }
+
+  const now = new Date().toISOString();
+  const statements = parsed.data.items.map((data) =>
+    db
+      .prepare(
+        `INSERT INTO media_items (
+          id, user_id, title, type, status, cover_url, synopsis,
+          current_chapter, total_chapters, score, notes, source_url,
+          external_id, external_source, started_at, finished_at,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        ulid(),
+        userId,
+        data.title,
+        data.type,
+        data.status,
+        data.cover_url ?? null,
+        data.synopsis ?? null,
+        data.current_chapter,
+        data.total_chapters ?? null,
+        data.score ?? null,
+        data.notes ?? null,
+        data.source_url ?? null,
+        data.external_id ?? null,
+        data.external_source,
+        data.started_at ?? null,
+        data.finished_at ?? null,
+        now,
+        now,
+      ),
+  );
+
+  await db.batch(statements);
+  return c.json({ imported: statements.length }, 201);
 });
 
 // ─── PATCH /:id — Update item ──────────────────────────────────────
